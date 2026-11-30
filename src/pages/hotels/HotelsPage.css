@@ -1,4 +1,4 @@
-.pg-owner-hotels { display:grid; gap:20px; max-width:1200px; color:#111827; font:inherit; font-size:14px; line-height:1.5; min-width:0; }
+.pg-owner-hotels { display:grid; gap:20px; max-width:1200px; color:#111827; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:14px; line-height:1.5; min-width:0; }
 .pg-owner-hotels *, .pg-owner-hotels *::before, .pg-owner-hotels *::after { box-sizing:border-box; }
 .pg-owner-hotels h1,.pg-owner-hotels h2,.pg-owner-hotels h3,.pg-owner-hotels p,.pg-owner-hotels dl,.pg-owner-hotels dd { margin:0; }
 .pg-owner-hotels h1 { font-size:28px; line-height:1.2; font-weight:800; }
