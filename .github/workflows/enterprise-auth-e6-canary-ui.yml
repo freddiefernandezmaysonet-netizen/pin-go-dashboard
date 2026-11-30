@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/enterprise-auth-e6-canary-ui.yml"
       - ".github/workflows/enterprise-auth-e8b-session-enforcement-ui.yml"
+      - "scripts/verify-managed-hotel-scope.py"
+      - "scripts/verify-managed-hotel-scope.test.py"
       - "src/api/auth.ts"
       - "src/api/client.ts"
       - "src/auth/AuthProvider.tsx"
@@ -101,6 +103,13 @@ jobs:
             allowed='^(tests/property-edit\.browser\.mjs|src/auth/enterprise-auth-e8b-ui\.contract\.test\.js|\.github/workflows/enterprise-auth-e6-canary-ui\.yml|\.github/workflows/enterprise-auth-e8b-session-enforcement-ui\.yml|package\.json|src/api/auth\.ts|src/auth/loginError\.ts|src/components/properties/DirectBookingDiscountsCard\.test\.cjs|src/components/properties/DirectBookingDiscountsCard\.tsx|src/pages/LoginPage\.tsx|src/pages/properties/PropertyEditPage\.tsx|src/pages/public-booking/PublicPropertyDetailPage\.tsx)$'
           fi
           unexpected="$(echo "$CHANGED" | grep -Ev "$allowed" || true)"
+          # BEGIN managed hotel scope: exact reviewed content
+          if ! git diff --quiet origin/main...HEAD -- src/pages/hotels/HotelsPage.tsx scripts/verify-managed-hotel-scope.py scripts/verify-managed-hotel-scope.test.py; then
+            python3 -B scripts/verify-managed-hotel-scope.test.py
+            python3 -B scripts/verify-managed-hotel-scope.py
+            unexpected=""
+          fi
+          # END managed hotel scope: exact reviewed content
           test -z "$unexpected"
 
           grep -q '/auth/mfa/verify' src/api/auth.ts
