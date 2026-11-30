@@ -137,9 +137,10 @@ export default function AdminHotelSetupsPage() {
   return <div className="pg-hotel">
     <header className="pg-hotel-heading"><div><div className="pg-hotel-eyebrow">{copy[language].internal}</div>
       <h1>{copy[language].title}</h1><p>{copy[language].intro}</p></div>
-      <label className="pg-hotel-field">{copy[language].language}<select value={language} onChange={event => setLanguage(event.target.value as Language)}>
+      <div className="pg-hotel-field"><label htmlFor="hotel-setup-language">{copy[language].language}</label>
+      <select id="hotel-setup-language" value={language} onChange={event => setLanguage(event.target.value as Language)}>
         <option value="es">Español</option><option value="en">English</option>
-      </select></label>
+      </select></div>
     </header>
     <HotelSetupsWorkspace api={defaultApi} language={language} />
   </div>;
@@ -190,7 +191,7 @@ export function HotelSetupsWorkspace({ api, language = "es" }: { api: AdminHotel
       <div className="pg-hotel-list">{data?.items.map(item => <button key={item.id} className="pg-hotel-list-item" disabled={busy} aria-pressed={selected === item.id} onClick={() => choose(item.id)}>
         <span className={`pg-hotel-badge${item.status === "PENDING_CONNECTIONS" ? " pg-hotel-badge-ready" : ""}`}>{statusText(item, text)}</span>
         <strong>{item.name}</strong><span className="pg-hotel-muted">{item.organization.name}</span>
-        <span className="pg-hotel-muted">{item.categoryCount} {text.categories.toLowerCase()} · {item.roomCount} {text.rooms.toLowerCase()}</span>
+        <span className="pg-hotel-muted">{text.categories}: {item.categoryCount} · {text.rooms}: {item.roomCount}</span>
       </button>)}</div>
       <div className="pg-hotel-actions">{cursor && <button className="pg-hotel-button" disabled={loading} onClick={() => page(null)}>{text.first}</button>}
         {data?.nextCursor && <button className="pg-hotel-button" disabled={loading} onClick={() => page(data.nextCursor)}>{text.next}</button>}</div>
@@ -407,7 +408,7 @@ function RoomStructureEditor({ structure, language, disabled, onChange }: {
     <section className="pg-hotel-section" aria-label={text.rooms}><div className="pg-hotel-section-heading"><div><h3>{text.rooms} · {structure.rooms.length}</h3><p className="pg-hotel-description">{text.roomHelp}</p></div>
       <button type="button" className="pg-hotel-button" disabled={disabled || !structure.categories.length || structure.rooms.length >= 500} onClick={() => onChange({ ...structure, rooms: [...structure.rooms, { key: crypto.randomUUID(), label: "", categoryKey: chosenCategory, floor: "" }] })}>{text.addRoom}</button></div>
       {structure.categories.length > 0 && <div className="pg-hotel-bulk"><h3>{text.bulk}</h3>
-        <label className="pg-hotel-field">{text.category}<select value={chosenCategory} disabled={disabled} onChange={event => setBulkCategory(event.target.value)}>{structure.categories.map((category, index) => <option key={category.key} value={category.key}>{category.name || `${text.category} ${index + 1}`}</option>)}</select></label>
+        <label className="pg-hotel-field">{text.category}<select aria-label={text.category} value={chosenCategory} disabled={disabled} onChange={event => setBulkCategory(event.target.value)}>{structure.categories.map((category, index) => <option key={category.key} value={category.key}>{category.name || `${text.category} ${index + 1}`}</option>)}</select></label>
         <div className="pg-hotel-bulk-grid"><label className="pg-hotel-field">{text.prefix}<input value={prefix} maxLength={30} disabled={disabled} onChange={event => setPrefix(event.target.value)} /></label>
           <label className="pg-hotel-field">{text.start}<input value={start} inputMode="numeric" maxLength={8} disabled={disabled} onChange={event => setStart(event.target.value)} /></label>
           <label className="pg-hotel-field">{text.count}<input type="number" min={1} max={500} value={count} disabled={disabled} onChange={event => setCount(event.target.value)} /></label>
@@ -419,7 +420,7 @@ function RoomStructureEditor({ structure, language, disabled, onChange }: {
         <label className="pg-hotel-field">{text.label} {index + 1}<input value={room.label} required maxLength={40} disabled={disabled} onChange={event => changeRoom(room.key, { label: event.target.value })} /></label>
         <label className="pg-hotel-field">{text.floor} {index + 1} · {text.optional}<input value={room.floor ?? ""} maxLength={40} disabled={disabled} onChange={event => changeRoom(room.key, { floor: event.target.value })} /></label>
         <button type="button" className="pg-hotel-button pg-hotel-danger" disabled={disabled} onClick={() => onChange({ ...structure, rooms: structure.rooms.filter(value => value.key !== room.key) })}>{text.removeRoom} {index + 1}</button>
-      </div><label className="pg-hotel-field">{text.category} {index + 1}<select value={room.categoryKey} disabled={disabled} onChange={event => changeRoom(room.key, { categoryKey: event.target.value })}>{structure.categories.map((category, categoryIndex) => <option key={category.key} value={category.key}>{category.name || `${text.category} ${categoryIndex + 1}`}</option>)}</select></label></div>)}
+      </div><label className="pg-hotel-field">{text.category} {index + 1}<select aria-label={`${text.category} ${index + 1}`} value={room.categoryKey} disabled={disabled} onChange={event => changeRoom(room.key, { categoryKey: event.target.value })}>{structure.categories.map((category, categoryIndex) => <option key={category.key} value={category.key}>{category.name || `${text.category} ${categoryIndex + 1}`}</option>)}</select></label></div>)}
     </section>
   </>;
 }

@@ -1,4 +1,4 @@
-.pg-hotel { display:grid; gap:20px; min-width:0; color:#111827; font:inherit; font-size:14px; line-height:1.5; }
+.pg-hotel { display:grid; gap:20px; min-width:0; color:#111827; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:14px; line-height:1.5; }
 .pg-hotel *, .pg-hotel *::before, .pg-hotel *::after { box-sizing:border-box; }
 .pg-hotel h1, .pg-hotel h2, .pg-hotel h3, .pg-hotel p { margin:0; }
 .pg-hotel h1 { font-size:28px; font-weight:800; letter-spacing:-.02em; line-height:1.2; }
