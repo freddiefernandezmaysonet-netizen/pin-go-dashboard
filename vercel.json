@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "feat/hotel-guest-register": false,
       "feat/hotel-commercial-offers": false,
       "feat/managed-hotel-setup-foundation": false,
       "agent/channex-message-log-ux-20261025": false,

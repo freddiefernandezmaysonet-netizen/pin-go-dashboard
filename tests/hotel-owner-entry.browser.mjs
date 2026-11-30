@@ -29,6 +29,7 @@ try {
     if (url.pathname === "/api/public/brand-context") return reply({ ok: true, data: brand });
     if (url.pathname === "/auth/me") return authenticated ? reply({ ok: true, user: user() }) : reply({ ok: false }, 401);
     if (url.pathname === "/auth/session/activity") return reply({ active: authenticated, touched: false });
+    if (url.pathname.endsWith("/guest-register")) return reply({ ok: true, organizationId: hotel.organization.id, hotelId: hotel.id, items: [], nextCursor: null });
     if (url.pathname === "/auth/login") {
       if (mfa) return reply({ ok: true, mfaRequired: true, challengeToken: "synthetic", destination: "o***@example.invalid", expiresAt: new Date(Date.now() + 300000).toISOString(), resendAfterSeconds: 30 });
       role = "ORG_ADMIN"; context = { mode: "HOTEL_ONLY", hotelCount: 1 }; authenticated = true; return reply({ ok: true, user: user() });

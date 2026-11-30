@@ -1,0 +1,24 @@
+.pg-register { min-width:0; }
+.pg-register-detail,.pg-register-editor { display:grid; gap:16px; min-width:0; border-top:1px solid #e2e8f0; padding-top:20px; }
+.pg-register-field { display:grid; gap:6px; min-width:0; font-size:13px; font-weight:600; }
+.pg-register-field input,.pg-register-field textarea,.pg-register-field select { width:100%; min-width:0; min-height:44px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; background:#fff; color:#111827; font:inherit; font-weight:400; }
+.pg-register-field textarea { resize:vertical; }
+.pg-register-field input:disabled,.pg-register-field textarea:disabled,.pg-register-field select:disabled { background:#f8fafc; color:#64748b; }
+.pg-register-field :focus-visible,.pg-register-check input:focus-visible { outline:2px solid #2563eb; outline-offset:3px; }
+.pg-register-person { display:grid; gap:12px; min-width:0; margin:0; border:1px solid #e2e8f0; border-radius:12px; padding:16px; }
+.pg-register-person legend { padding:0 6px; font-weight:700; }
+.pg-register-check { display:flex; align-items:start; gap:10px; min-height:44px; padding:10px 0; }
+.pg-register-check input { width:18px; height:18px; flex:none; margin:2px 0 0; }
+.pg-register-address { white-space:pre-line; }
+.pg-register-list { list-style:none; display:grid; gap:12px; margin:0; padding:0; }
+.pg-register-list-entry { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,.5fr) minmax(0,1fr) auto; align-items:center; gap:16px; border:1px solid #e2e8f0; border-radius:10px; padding:14px; }
+.pg-register-list-entry > div { display:grid; gap:4px; min-width:0; }
+.pg-register-list-entry > button { white-space:nowrap; }
+.pg-register-list-entry > button[aria-pressed="true"] { background:#eff6ff; border-color:#93c5fd; color:#1d4ed8; }
+.pg-register-admin-list { display:grid; gap:12px; margin-top:12px; }
+.pg-register-admin-item { display:grid; gap:10px; border:1px solid #e2e8f0; border-radius:12px; padding:14px; min-width:0; overflow-wrap:anywhere; }
+.pg-register-preview { display:grid; gap:8px; border-left:3px solid #93c5fd; border-radius:0 10px 10px 0; padding:14px 16px; background:#eff6ff; color:#1e40af; }
+@media(max-width:600px) { .pg-register-field input,.pg-register-field textarea,.pg-register-field select { font-size:16px; } .pg-register-person { padding:12px; }
+  .pg-register-list-entry { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
+  .pg-register-list-entry > div:first-child,.pg-register-list-entry > button { grid-column:1/-1; }
+}

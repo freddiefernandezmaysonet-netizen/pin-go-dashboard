@@ -55,6 +55,7 @@ try {
       orgId: role === 'PLATFORM_ADMIN' ? 'org-platform' : hotel.organization.id, organizationName: hotel.organization.name,
       ...(role === 'ORG_ADMIN' ? { hotelWorkspace: { mode: 'HOTEL_ONLY', hotelCount: 1 } } : {}) } });
     if (url.pathname === '/auth/session/activity') return reply({ active: true, touched: false });
+    if (url.pathname.endsWith("/guest-register")) return reply({ ok: true, organizationId: hotel.organization.id, hotelId: hotel.id, items: [], nextCursor: null });
     const admin = url.pathname.startsWith('/api/internal/admin/hotel-setups');
     const owner = url.pathname.startsWith('/api/dashboard/hotels');
     if (admin || owner) {
