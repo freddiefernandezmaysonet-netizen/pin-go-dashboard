@@ -27,6 +27,7 @@ const simpleRouter = data(`import {createElement} from ${JSON.stringify(import.m
 const ownerBridge = data("export const state={orgId:'org'};");
 const { state: ownerState } = await import(ownerBridge);
 const { HotelDetail, default: OwnerPage } = await import(compile("./HotelsPage.tsx", { "react-router-dom": simpleRouter, "../../api/hotels": hotelsApiUrl,
+  "./HotelBillingPanel": data("export default function BillingPanel(){return null;}"),
   "../../auth/AuthProvider": data(`import {state} from ${JSON.stringify(ownerBridge)};export const useAuth=()=>({user:{orgId:state.orgId}});`) }));
 async function mount(t, component, props = {}) {
   const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);

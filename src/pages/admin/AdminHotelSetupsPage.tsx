@@ -7,6 +7,8 @@ import {
 } from "../../api/adminHotelSetups";
 import "./AdminHotelSetupsPage.css";
 import HotelOwnerAccessPanel from "./HotelOwnerAccessPanel";
+import HotelCommercialOfferPanel from "./HotelCommercialOfferPanel";
+import { hotelCommercialApi, type HotelCommercialApi } from "../../api/hotelCommercial";
 
 const copy = {
   es: {
@@ -149,7 +151,7 @@ export default function AdminHotelSetupsPage() {
   </div>;
 }
 
-export function HotelSetupsWorkspace({ api, language = "es" }: { api: AdminHotelSetupsApi; language?: Language }) {
+export function HotelSetupsWorkspace({ api, commercialApi = hotelCommercialApi, language = "es" }: { api: AdminHotelSetupsApi; commercialApi?: HotelCommercialApi; language?: Language }) {
   const text = copy[language];
   const [data, setData] = useState<{ items: HotelSetupSummary[]; nextCursor: string | null } | null>(null);
   const [cursor, setCursor] = useState<string | null>(null), [reload, setReload] = useState(0);
@@ -199,14 +201,14 @@ export function HotelSetupsWorkspace({ api, language = "es" }: { api: AdminHotel
       <div className="pg-hotel-actions">{cursor && <button className="pg-hotel-button" disabled={loading} onClick={() => page(null)}>{text.first}</button>}
         {data?.nextCursor && <button className="pg-hotel-button" disabled={loading} onClick={() => page(data.nextCursor)}>{text.next}</button>}</div>
     </aside>
-      {selected ? <HotelSetupEditor key={selected} id={selected.startsWith("new:") ? null : selected} api={api} language={language}
+      {selected ? <HotelSetupEditor key={selected} id={selected.startsWith("new:") ? null : selected} api={api} commercialApi={commercialApi} language={language}
         onDirty={markDirty} onBusy={setBusy} onSaved={saved} /> : <section className="pg-hotel-panel pg-hotel-empty"><h2>{text.choose}</h2><p>{text.chooseHelp}</p></section>}
     </div>
   </div>;
 }
 
-function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
-  id: string | null; api: AdminHotelSetupsApi; language: Language;
+function HotelSetupEditor({ id, api, commercialApi, language, onDirty, onBusy, onSaved }: {
+  id: string | null; api: AdminHotelSetupsApi; commercialApi: HotelCommercialApi; language: Language;
   onDirty: (value: boolean) => void; onBusy: (value: boolean) => void; onSaved: (item: HotelSetupItem, message?: "saved" | "submitted" | null) => void;
 }) {
   const text = copy[language];
@@ -216,30 +218,32 @@ function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
   const [error, setError] = useState<unknown>(null);
   const [stale, setStale] = useState(false), [ambiguousCreate, setAmbiguousCreate] = useState(false);
   const [ownerBusy, setOwnerBusy] = useState(false);
+  const [commercialDirty, setCommercialDirty] = useState(false), [commercialBusy, setCommercialBusy] = useState(false);
   const [organizationMode, setOrganizationMode] = useState<"new" | "existing">("new");
   const [organizationName, setOrganizationName] = useState(""), [selectedOrganization, setSelectedOrganization] = useState<HotelSetupOrganization | null>(null);
   const pendingCreate = useRef<CreateHotelSetup | null>(null), mutation = useRef<AbortController | null>(null), locked = useRef(false);
   useEffect(() => () => mutation.current?.abort(), []);
+  useEffect(() => { onDirty(dirty || commercialDirty); }, [dirty, commercialDirty, onDirty]);
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
     api.read(id, controller.signal).then(result => {
       if (controller.signal.aborted) return;
       setItem(result); setStructure({ profile: result.profile, categories: result.categories, rooms: result.rooms });
-      setStale(false); setDirty(false); onDirty(false);
+      setStale(false); setDirty(false);
     }).catch(reason => { if (!controller.signal.aborted) setError(reason); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [api, id, reload, onDirty]);
+  }, [api, id, reload]);
   const denied = error instanceof HotelSetupApiError && [401, 403].includes(error.status);
-  const disabled = Boolean(operation || ownerBusy || ambiguousCreate || denied);
-  function changed() { setDirty(true); onDirty(true); }
+  const disabled = Boolean(operation || ownerBusy || commercialBusy || commercialDirty || ambiguousCreate || denied);
+  function changed() { setDirty(true); }
   function update(value: HotelSetupStructure) { setStructure(value); changed(); }
   function profile(field: keyof HotelSetupProfile, value: string) {
     update({ ...structure, profile: { ...structure.profile, [field]: value } });
   }
   async function execute(kind: "save" | "submit") {
-    if (locked.current || ownerBusy || loading || stale || denied) return;
+    if (locked.current || ownerBusy || commercialBusy || commercialDirty || loading || stale || denied) return;
     if (kind === "save" && item && !dirty) return;
     if (kind === "submit" && (!item || dirty || item.validationIssues.length)) return;
     locked.current = true; onBusy(true); setOperation(kind); setError(null);
@@ -259,7 +263,7 @@ function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
       if (controller.signal.aborted) return;
       pendingCreate.current = null; setAmbiguousCreate(false); setItem(result);
       setStructure({ profile: result.profile, categories: result.categories, rooms: result.rooms });
-      setDirty(false); onDirty(false);
+      setDirty(false);
       onBusy(false); onSaved(result);
     } catch (reason) {
       if (controller.signal.aborted) return;
@@ -281,7 +285,7 @@ function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
   if (loading) return <section className="pg-hotel-panel"><p role="status">{text.loading}</p></section>;
   if (id && !item) return <section className="pg-hotel-panel"><p role="alert" className="pg-hotel-message pg-hotel-error">{errorText(error, text)}</p>
     <button className="pg-hotel-button" onClick={() => { setLoading(true); setError(null); setReload(value => value + 1); }}>{text.reloadClean}</button></section>;
-  return <form className="pg-hotel-panel" aria-label={item ? text.edit : text.create} onSubmit={event => { event.preventDefault(); if (canSave) void execute("save"); }}>
+  return <div className="pg-hotel-editor"><form className="pg-hotel-panel" aria-label={item ? text.edit : text.create} onSubmit={event => { event.preventDefault(); if (canSave) void execute("save"); }}>
     <div className="pg-hotel-section-heading"><div><h2>{item ? item.profile.name : text.create}</h2>
       {item && <p className="pg-hotel-description">{item.organization.name}</p>}</div>
       <span className={`pg-hotel-badge${item?.status === "PENDING_CONNECTIONS" ? " pg-hotel-badge-ready" : ""}`}>{item ? statusText(item, text) : text.preparing}</span>
@@ -326,18 +330,19 @@ function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
             : issueLabel(issue.field, text);
         }))].map(label => <li key={label}>{label}</li>)}</ul>
       </div>}
-      <div className="pg-hotel-actions"><button className="pg-hotel-button pg-hotel-primary" type="submit" disabled={Boolean(operation || ownerBusy || stale || denied || !canSave || (item && !dirty))}>
+      <div className="pg-hotel-actions"><button className="pg-hotel-button pg-hotel-primary" type="submit" disabled={Boolean(operation || ownerBusy || commercialBusy || commercialDirty || stale || denied || !canSave || (item && !dirty))}>
         {operation === "save" ? text.saving : ambiguousCreate ? text.retry : text.save}</button>
-        {item?.status === "PREPARING" && <button className="pg-hotel-button" type="button" disabled={Boolean(operation || ownerBusy || dirty || stale || denied || item.validationIssues.length)} onClick={() => void execute("submit")}>
+        {item?.status === "PREPARING" && <button className="pg-hotel-button" type="button" disabled={Boolean(operation || ownerBusy || commercialBusy || commercialDirty || dirty || stale || denied || item.validationIssues.length)} onClick={() => void execute("submit")}>
           {operation === "submit" ? text.submitting : text.submit}</button>}
-        {item && <button className="pg-hotel-button" type="button" disabled={Boolean(operation || ownerBusy)} onClick={() => { setLoading(true); setError(null); setReload(value => value + 1); }}>{dirty ? text.reload : text.reloadClean}</button>}
+        {item && <button className="pg-hotel-button" type="button" disabled={Boolean(operation || ownerBusy || commercialBusy || commercialDirty)} onClick={() => { setLoading(true); setError(null); setReload(value => value + 1); }}>{dirty ? text.reload : text.reloadClean}</button>}
       </div>
       {item?.status === "PREPARING" && <p className="pg-hotel-muted">{text.submitHelp}</p>}
     </footer>
-    {item && <HotelOwnerAccessPanel item={item} api={api} language={language} disabled={dirty || Boolean(operation) || stale || denied}
+    {commercialDirty && <p className="pg-hotel-note">{language === "es" ? "Guarda o descarta los cambios comerciales antes de editar la estructura o el acceso del propietario." : "Save or discard commercial changes before editing the structure or owner access."}</p>}
+    {item && <HotelOwnerAccessPanel item={item} api={api} language={language} disabled={dirty || commercialDirty || commercialBusy || Boolean(operation) || stale || denied}
       onBusy={value => { setOwnerBusy(value); onBusy(value); }} onChanged={result => {
         setItem(result); setStructure({ profile: result.profile, categories: result.categories, rooms: result.rooms });
-        setStale(false); setDirty(false); onDirty(false); onSaved(result, null);
+        setStale(false); setDirty(false); onSaved(result, null);
       }} />}
     {item && item.activity?.length > 0 && <section className="pg-hotel-section" aria-label={text.history}><h3>{text.history}</h3>
       {item.activity.length === 50 && <p className="pg-hotel-muted">{text.historyLimit}</p>}
@@ -347,7 +352,10 @@ function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
         <p className="pg-hotel-muted">{entry.actorName}</p><time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString(language === "es" ? "es-PR" : "en-US", { timeZone: item.profile.timezone || "UTC" })}</time>
       </li>)}</ol>
     </section>}
-  </form>;
+  </form>
+    {item && <HotelCommercialOfferPanel key={item.id} hotelId={item.id} api={commercialApi} language={language} disabled={dirty || Boolean(operation) || ownerBusy || stale || denied}
+      onDirty={setCommercialDirty} onBusy={value => { setCommercialBusy(value); onBusy(value); }} />}
+  </div>;
 }
 
 function OrganizationSearch({ api, language, disabled, selected, onSelect }: {
