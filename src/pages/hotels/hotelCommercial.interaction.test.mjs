@@ -12,6 +12,7 @@ const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const dataUrl = code => `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
 const router = dataUrl(`import {createElement} from ${JSON.stringify(import.meta.resolve("react"))};export const Link=({to,children,...props})=>createElement('a',{href:to,...props},children);export const useParams=()=>({});`);
+const registerStub = dataUrl("export default function Panel(){return null;}");
 const auth = dataUrl("export const useAuth=()=>({user:{orgId:'org-one'}});");
 const modules = new Map();
 function compile(file) {
@@ -21,7 +22,8 @@ function compile(file) {
     .replaceAll("import.meta.env.DEV", "true").replaceAll("import.meta.env.VITE_API_BASE", '"https://api.synthetic.invalid"').replace(/import ["'][^"']+\.css["'];?/g, "");
   code = code.replace(/(from\s+|import\s*)(["'])([^"']+)\2/g, (whole, prefix, _quote, specifier) => {
     let target;
-    if (specifier === "react-router-dom") target = router;
+    if (specifier === "./HotelGuestRegisterAdminPanel") target = registerStub;
+    else if (specifier === "react-router-dom") target = router;
     else if (specifier.endsWith("/auth/AuthProvider")) target = auth;
     else if (specifier.startsWith(".")) {
       const dependency = ["", ".ts", ".tsx"].map(suffix => new URL(specifier + suffix, url)).find(path => existsSync(path));

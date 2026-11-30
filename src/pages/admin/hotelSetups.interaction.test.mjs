@@ -28,7 +28,7 @@ const ownerPanelModule = module("./HotelOwnerAccessPanel.tsx", { "../../api/admi
 const commercialApiModule = module("../../api/hotelCommercial.ts");
 const commercialPanelStub = `data:text/javascript;base64,${Buffer.from("export default function CommercialPanel(){return null;}").toString("base64")}`;
 const { HotelSetupsWorkspace } = await import(module("./AdminHotelSetupsPage.tsx", { "../../api/adminHotelSetups": apiModule, "./HotelOwnerAccessPanel": ownerPanelModule,
-  "../../api/hotelCommercial": commercialApiModule, "./HotelCommercialOfferPanel": commercialPanelStub }));
+  "../../api/hotelCommercial": commercialApiModule, "./HotelCommercialOfferPanel": commercialPanelStub, "./HotelGuestRegisterAdminPanel": commercialPanelStub }));
 
 const categoryKey = "10000000-0000-4000-8000-000000000001";
 const roomKey = "10000000-0000-4000-8000-000000000002";

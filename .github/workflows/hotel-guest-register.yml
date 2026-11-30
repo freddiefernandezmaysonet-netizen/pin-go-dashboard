@@ -1,0 +1,54 @@
+name: Hotel Guest Register UI
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/hotel-guest-register.yml'
+      - 'src/api/hotelGuestRegister.ts'
+      - 'src/pages/admin/HotelGuestRegisterAdminPanel.tsx'
+      - 'src/pages/admin/AdminHotelSetupsPage.*'
+      - 'src/pages/hotels/**'
+      - 'tests/hotel-guest-register.browser.mjs'
+      - 'vercel.json'
+      - 'package*.json'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify archive, correction, scope and association interactions
+        run: node --test src/pages/hotels/hotelGuestRegister.interaction.test.mjs src/pages/hotels/hotelCommercial.interaction.test.mjs src/pages/admin/hotelSetups.interaction.test.mjs src/pages/hotels/hotelOwnerEntry.interaction.test.mjs
+      - name: Verify types and changed UI lint
+        run: |
+          ./node_modules/.bin/tsc --noEmit -p tsconfig.app.json
+          ./node_modules/.bin/eslint src/api/hotelGuestRegister.ts src/pages/admin/HotelGuestRegisterAdminPanel.tsx src/pages/admin/AdminHotelSetupsPage.tsx src/pages/hotels/HotelGuestRegisterPanel.tsx src/pages/hotels/HotelsPage.tsx
+      - run: npm run build
+      - name: Install isolated browser test tooling
+        run: |
+          npm install --prefix /tmp/hotel-playwright --no-audit --no-fund playwright@1.58.2
+          node /tmp/hotel-playwright/node_modules/playwright/cli.js install chromium --only-shell
+      - name: Verify desktop and mobile documentary controls with synthetic API
+        run: node tests/hotel-guest-register.browser.mjs
+        env:
+          PLAYWRIGHT_MODULE: /tmp/hotel-playwright/node_modules/playwright/index.mjs
+          HOTEL_SCREENSHOT_DIR: artifacts/hotel-guest-register
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hotel-guest-register-screenshots
+          path: artifacts/hotel-guest-register
+          if-no-files-found: ignore
+          retention-days: 7

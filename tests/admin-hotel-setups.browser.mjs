@@ -39,6 +39,7 @@ try {
     if (url.pathname === "/api/public/brand-context") return respond({ ok: true, data: brand });
     if (url.pathname === "/auth/me") return role ? respond({ ok: true, user: { id: "operator-synthetic", email: "operator@example.invalid", orgId: "org-platform", role, organizationName: "Pin&Go" } }) : respond({ ok: false }, 401);
     if (url.pathname === "/auth/session/activity") return respond({ ok: true, active: true, touched: false });
+    if (url.pathname.endsWith("/guest-register")) return respond({ ok: true, organizationId: hotel.organization.id, hotelId: hotel.id, items: [], nextCursor: null });
     if (url.pathname.startsWith("/api/internal/admin/hotel-setups")) {
       hotelRequests++;
       if (role !== "PLATFORM_ADMIN") return respond({ ok: false, error: "FORBIDDEN" }, 403);
