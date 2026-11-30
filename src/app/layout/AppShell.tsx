@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "../../api/auth";
 import { getOrganizationBrandingReview } from "../../api/organizationBranding";
 import { useAuth } from "../../auth/AuthProvider";
@@ -7,6 +7,7 @@ import { useBrand } from "../../branding/BrandProvider";
 import { shouldShowLegacyPmsUi } from "../../lib/dashboardPresentation";
 import { reviewsE1Enabled } from "../../lib/reviewsConfig";
 import { canManageHostIncidents } from "../../lib/hostIncidentConfig";
+import { incidentReturnPath } from "../../auth/sessionExpiry";
 
 // ✅ NAV BASE (producto normal)
 const baseNav = [
@@ -61,6 +62,7 @@ function getPageTitle(pathname: string) {
   if (pathname.startsWith("/calendar")) return "Calendar";
   if (pathname.includes("/mission-control")) return "Mission Control";
   if (pathname.startsWith("/overview")) return "Overview";
+  if (pathname.startsWith("/hotels")) return "Hotels";
   if (/^\/properties\/[^/]+\/distribution(?:\/|$)/.test(pathname)) return "Booking channels";
   if (pathname.startsWith("/properties")) return "Properties";
   if (pathname.startsWith("/locks")) return "Locks";
@@ -233,9 +235,20 @@ const roleNav =
     : user?.role === "MEMBER"
       ? memberNav
       : organizationNav;
-  const nav = [...roleNav, ...(canManageHostIncidents(user?.role)
-    ? [{ to: "/pin-ai/incidents", label: "Pin AI · Incidents" }] : [])];
+  const hotelOwner = (user?.role === "ORG_ADMIN" || user?.role === "ADMIN") && Boolean(user.hotelWorkspace);
+  const hotelOnly = hotelOwner && user?.hotelWorkspace?.mode === "HOTEL_ONLY";
+  const nav = hotelOnly ? [{ to: "/hotels", label: "Hotels" }] : [
+    ...roleNav,
+    ...(hotelOwner ? [{ to: "/hotels", label: "Hotels" }] : []),
+    ...(canManageHostIncidents(user?.role) ? [{ to: "/pin-ai/incidents", label: "Pin AI · Incidents" }] : []),
+  ];
   const pageTitle = getPageTitle(location.pathname);
+
+  // This shell is already inside RequireHost/RequireAuth. The server still
+  // authorizes each operation; this only keeps managed hotel owners in their workspace.
+  if (hotelOnly && !/^\/hotels(?:\/[^/]+)?\/?$/.test(location.pathname) && !incidentReturnPath(location.pathname)) {
+    return <Navigate to="/hotels" replace />;
+  }
 
   return (
     <div

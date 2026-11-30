@@ -24,7 +24,8 @@ function module(file, replacements = {}) {
 }
 const apiModule = module("../../api/adminHotelSetups.ts");
 const { createAdminHotelSetupsApi, HotelSetupApiError } = await import(apiModule);
-const { HotelSetupsWorkspace } = await import(module("./AdminHotelSetupsPage.tsx", { "../../api/adminHotelSetups": apiModule }));
+const ownerPanelModule = module("./HotelOwnerAccessPanel.tsx", { "../../api/adminHotelSetups": apiModule });
+const { HotelSetupsWorkspace } = await import(module("./AdminHotelSetupsPage.tsx", { "../../api/adminHotelSetups": apiModule, "./HotelOwnerAccessPanel": ownerPanelModule }));
 
 const categoryKey = "10000000-0000-4000-8000-000000000001";
 const roomKey = "10000000-0000-4000-8000-000000000002";
@@ -47,6 +48,7 @@ async function mount(t, overrides = {}, language = "es") {
     list: async (...args) => { calls.push(["list", ...args]); return { items: [summary(value)], nextCursor: null }; },
     read: async (...args) => { calls.push(["read", ...args]); return structuredClone(value); },
     organizations: async (...args) => { calls.push(["organizations", ...args]); return [value.organization]; },
+    ownerAccess: async () => ({ state: "NOT_READY", email: value.profile.ownerEmail }),
     update: async (id, command) => { calls.push(["update", id, structuredClone(command)]); value = { ...value, ...structuredClone(command), version: value.version + 1, status: "PREPARING" }; return structuredClone(value); },
     submit: async (id, version) => { calls.push(["submit", id, version]); value = { ...value, status: "PENDING_CONNECTIONS", version: version + 1 }; return structuredClone(value); },
     create: async command => { calls.push(["create", structuredClone(command)]); value = { ...value, ...structuredClone(command), id: "created-hotel", organization: { ...value.organization, name: command.organization.name ?? value.organization.name } }; return structuredClone(value); },

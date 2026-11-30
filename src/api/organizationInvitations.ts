@@ -9,6 +9,7 @@ export type OrganizationInvitationInspection = {
   organizationName: string;
   ownerEmailHint: string;
   expiresAt: string;
+  hotel?: { name: string };
 };
 
 export type AcceptedOrganizationOwner = {
@@ -130,7 +131,11 @@ export async function inspectOrganizationInvitation(
     );
   }
 
-  return { organizationName, ownerEmailHint, expiresAt };
+  const hotel = payload.data.hotel;
+  if (hotel !== undefined && (!isRecord(hotel) || !requiredText(hotel.name))) {
+    throw new OrganizationInvitationRequestError("ORGANIZATION_INVITATION_RESPONSE_INVALID", response.status);
+  }
+  return { organizationName, ownerEmailHint, expiresAt, ...(isRecord(hotel) ? { hotel: { name: requiredText(hotel.name)! } } : {}) };
 }
 
 export async function acceptOrganizationInvitation(

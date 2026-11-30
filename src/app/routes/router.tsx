@@ -74,6 +74,7 @@ const HostIncidentsPage = lazy(() => import("../../pages/pin-ai/HostIncidentsPag
 const AdminHaasPage = lazy(() => import("../../pages/admin/AdminHaasPage"));
 const AdminPinAIActivationPage = lazy(() => import("../../pages/admin/AdminPinAIActivationPage"));
 const AdminHotelSetupsPage = lazy(() => import("../../pages/admin/AdminHotelSetupsPage"));
+const HotelsPage = lazy(() => import("../../pages/hotels/HotelsPage"));
 
 const GuestReviewPage = lazy(() => import("../../pages/public-booking/GuestReviewPage"));
 const ReputationPage = lazy(() => import("../../pages/reputation/ReputationPage"));
@@ -93,6 +94,7 @@ function RootRedirect() {
   const { isCustomBrand } = useBrand();
   if (loading) return <p role="status">Cargando / Loading…</p>;
   if (user?.role === "CLEANER") return <Navigate to="/my-cleanings" replace />;
+  if (user?.hotelWorkspace?.mode === "HOTEL_ONLY") return <Navigate to="/hotels" replace />;
 
   if (
     isCustomBrand ||
@@ -137,6 +139,13 @@ function PlatformAdminRoute({ children }: { children: ReactElement }) {
   ) : (
     <Navigate to="/overview" replace />
   );
+}
+
+function HotelOwnerRoute() {
+  const { user } = useAuth();
+  return user?.role === "ORG_ADMIN" || user?.role === "ADMIN"
+    ? <Suspense fallback={<p role="status">Cargando / Loading…</p>}><HotelsPage /></Suspense>
+    : <Navigate to="/overview" replace />;
 }
 
 function OrganizationBrandReviewerRoute({ children }: { children: ReactElement }) {
@@ -314,6 +323,8 @@ export const router = createBrowserRouter([
       { path: "/onboarding", element: <OnboardingPage /> },
       { path: "/onboarding/property", element: <CreatePropertyPage /> },
       { path: "/overview", element: <OverviewPage /> },
+      { path: "/hotels", element: <HotelOwnerRoute /> },
+      { path: "/hotels/:id", element: <HotelOwnerRoute /> },
 
       { path: "/calendar", element: <HostCalendarPage /> },
       { path: "/calendar/property/:id", element: <CalendarDatesRoute /> },

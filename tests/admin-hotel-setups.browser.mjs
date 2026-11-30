@@ -42,6 +42,7 @@ try {
     if (url.pathname.startsWith("/api/internal/admin/hotel-setups")) {
       hotelRequests++;
       if (role !== "PLATFORM_ADMIN") return respond({ ok: false, error: "FORBIDDEN" }, 403);
+      if (url.pathname.endsWith("/owner-access")) return respond({ ok: true, access: { state: "NOT_READY", email: hotel.profile.ownerEmail } });
       if (url.pathname.endsWith("/organizations")) return respond({ ok: true, items: [hotel.organization] });
       if (url.pathname.endsWith("/submit-structure")) {
         const command = request.postDataJSON(); assert.equal(command.version, hotel.version);

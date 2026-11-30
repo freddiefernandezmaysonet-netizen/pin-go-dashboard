@@ -31,7 +31,7 @@ export type HotelSetupItem = HotelSetupStructure & {
   validationIssues: HotelSetupIssue[];
   activity: Array<{
     version: number;
-    action: "CREATED" | "UPDATED" | "STRUCTURE_SUBMITTED";
+    action: "CREATED" | "UPDATED" | "STRUCTURE_SUBMITTED" | "OWNER_INVITATION_CREATED" | "OWNER_INVITATION_REVOKED";
     actorUserId: string;
     actorName: string;
     createdAt: string;
@@ -52,6 +52,12 @@ export type CreateHotelSetup = HotelSetupStructure & {
   organization: { id: string } | { name: string };
 };
 export type UpdateHotelSetup = HotelSetupStructure & { version: number };
+export type HotelOwnerAccess = {
+  state: "NOT_READY" | "INVITABLE" | "PENDING" | "EXPIRED" | "REVOKED" | "HAS_ACCESS" | "ACCOUNT_CONFLICT";
+  email: string | null;
+  reason?: "OTHER_ORGANIZATION" | "INACTIVE" | "ROLE_MISMATCH";
+  invitation?: { id: string; expiresAt: string; createdAt: string; acceptedAt: string | null; revokedAt: string | null };
+};
 
 export class HotelSetupApiError extends Error {
   readonly status: number;
@@ -78,6 +84,10 @@ function status(value: unknown): value is HotelSetupStatus {
 }
 function issue(value: unknown): value is HotelSetupIssue {
   return record(value) && typeof value.field === "string" && typeof value.code === "string" && typeof value.message === "string";
+}
+function ownerAccess(value: unknown): value is HotelOwnerAccess {
+  return record(value) && ["NOT_READY", "INVITABLE", "PENDING", "EXPIRED", "REVOKED", "HAS_ACCESS", "ACCOUNT_CONFLICT"].includes(String(value.state)) &&
+    (typeof value.email === "string" || value.email === null);
 }
 function validItem(value: unknown): value is HotelSetupItem {
   return record(value) && typeof value.id === "string" && organization(value.organization) &&
@@ -140,6 +150,23 @@ export function createAdminHotelSetupsApi(base: string) {
     submit: (id: string, version: number, signal?: AbortSignal) => item(`/${encodeURIComponent(id)}/submit-structure`, {
       method: "POST", signal, body: JSON.stringify({ version }),
     }),
+    async ownerAccess(id: string, signal?: AbortSignal): Promise<HotelOwnerAccess> {
+      const payload = await request(`/${encodeURIComponent(id)}/owner-access`, { signal });
+      if (!ownerAccess(payload.access)) throw new HotelSetupApiError(200, "HOTEL_SETUP_RESPONSE_INVALID");
+      return payload.access;
+    },
+    async inviteOwner(id: string, version: number, signal?: AbortSignal): Promise<{ item: HotelSetupItem; access: HotelOwnerAccess; token: string }> {
+      const payload = await request(`/${encodeURIComponent(id)}/owner-invitations`, { method: "POST", signal, body: JSON.stringify({ version }) });
+      if (!validItem(payload.item) || !ownerAccess(payload.access) || typeof payload.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(payload.token)) {
+        throw new HotelSetupApiError(200, "HOTEL_SETUP_RESPONSE_INVALID");
+      }
+      return { item: payload.item, access: payload.access, token: payload.token };
+    },
+    async revokeOwnerInvitation(id: string, invitationId: string, version: number, signal?: AbortSignal): Promise<{ item: HotelSetupItem; access: HotelOwnerAccess }> {
+      const payload = await request(`/${encodeURIComponent(id)}/owner-invitations/${encodeURIComponent(invitationId)}/revoke`, { method: "POST", signal, body: JSON.stringify({ version }) });
+      if (!validItem(payload.item) || !ownerAccess(payload.access)) throw new HotelSetupApiError(200, "HOTEL_SETUP_RESPONSE_INVALID");
+      return { item: payload.item, access: payload.access };
+    },
   };
 }
 

@@ -87,6 +87,10 @@ export default function LoginPage() {
       navigate(destination, { replace: true });
       return;
     }
+    if (authenticated.hotelWorkspace?.mode === "HOTEL_ONLY") {
+      navigate("/hotels", { replace: true });
+      return;
+    }
     const propsData = await fetchProperties();
 
     if (!propsData.items?.length) {

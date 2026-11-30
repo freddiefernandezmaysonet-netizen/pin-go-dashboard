@@ -6,6 +6,7 @@ import {
   type HotelSetupRoom, type HotelSetupStructure, type HotelSetupSummary,
 } from "../../api/adminHotelSetups";
 import "./AdminHotelSetupsPage.css";
+import HotelOwnerAccessPanel from "./HotelOwnerAccessPanel";
 
 const copy = {
   es: {
@@ -17,7 +18,7 @@ const copy = {
     edit: "Configuración del hotel", create: "Nuevo hotel", organization: "Cuenta del cliente", newOrganization: "Crear una cuenta en preparación",
     existingOrganization: "Usar una cuenta existente", organizationName: "Nombre de la cuenta", organizationSearch: "Buscar cuenta por nombre",
     search: "Buscar", noOrganizations: "No encontramos cuentas con ese nombre.", selectedOrganization: "Cuenta seleccionada",
-    ownerNotice: "La cuenta se prepara para el cliente. La invitación del propietario y la activación se completarán en la siguiente etapa.",
+    ownerNotice: "La cuenta se prepara para el cliente. Podrás crear su invitación al completar la estructura; la operación se activará después de las conexiones y las pruebas.",
     profile: "Datos del establecimiento", name: "Nombre del hotel", address1: "Dirección", city: "Ciudad", region: "Estado o región",
     country: "País", postalCode: "Código postal", timezone: "Zona horaria", checkInTime: "Hora de entrada", checkOutTime: "Hora de salida",
     ownerName: "Nombre del propietario", ownerEmail: "Correo del propietario", contactHelp: "Contacto para coordinar la implementación.",
@@ -43,6 +44,7 @@ const copy = {
     retry: "Reintentar el mismo guardado", requestConflict: "Esta solicitud ya se utilizó con otros datos. Actualiza la lista y revisa el hotel guardado.",
     moreResults: "Se muestran hasta 20 cuentas. Escribe un nombre más específico si no encuentras la que buscas.",
     history: "Historial de preparación", createdEvent: "Preparación creada", updatedEvent: "Preparación actualizada", submittedEvent: "Estructura completada",
+    invitationCreatedEvent: "Invitación del propietario creada", invitationRevokedEvent: "Invitación del propietario revocada",
     historyLimit: "Se muestran los últimos 50 cambios.", categoryRoomsRequired: "Añade al menos una habitación a esta categoría.",
     payloadTooLarge: "El borrador supera el tamaño permitido. Reduce la cantidad de datos y vuelve a guardarlo.",
     room: "Habitación", invalidValue: "Introduce un valor válido.", duplicateValue: "Este nombre o número está repetido.", requiredValue: "Completa este dato.",
@@ -57,7 +59,7 @@ const copy = {
     edit: "Hotel configuration", create: "New hotel", organization: "Customer account", newOrganization: "Create an account in preparation",
     existingOrganization: "Use an existing account", organizationName: "Account name", organizationSearch: "Search accounts by name",
     search: "Search", noOrganizations: "No accounts match that name.", selectedOrganization: "Selected account",
-    ownerNotice: "The account is prepared for the customer. Owner invitation and activation will be completed in the next stage.",
+    ownerNotice: "The account is prepared for the customer. You can create the owner invitation after completing the structure; operations will be activated after connections and testing.",
     profile: "Establishment details", name: "Hotel name", address1: "Address", city: "City", region: "State or region",
     country: "Country", postalCode: "Postal code", timezone: "Timezone", checkInTime: "Check-in time", checkOutTime: "Checkout time",
     ownerName: "Owner name", ownerEmail: "Owner email", contactHelp: "Contact for coordinating the implementation.",
@@ -83,6 +85,7 @@ const copy = {
     retry: "Retry the same save", requestConflict: "This request was already used with different details. Refresh the list and review the saved hotel.",
     moreResults: "Up to 20 accounts are shown. Use a more specific name if you cannot find the account.",
     history: "Preparation history", createdEvent: "Preparation created", updatedEvent: "Preparation updated", submittedEvent: "Structure completed",
+    invitationCreatedEvent: "Owner invitation created", invitationRevokedEvent: "Owner invitation revoked",
     historyLimit: "Showing the latest 50 changes.", categoryRoomsRequired: "Add at least one room to this category.",
     payloadTooLarge: "The draft exceeds the permitted size. Reduce its size and save again.",
     room: "Room", invalidValue: "Enter a valid value.", duplicateValue: "This name or number is duplicated.", requiredValue: "Complete this detail.",
@@ -161,9 +164,9 @@ export function HotelSetupsWorkspace({ api, language = "es" }: { api: AdminHotel
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [api, cursor, reload]);
-  const saved = useCallback((item: HotelSetupItem) => {
+  const saved = useCallback((item: HotelSetupItem, message?: "saved" | "submitted" | null) => {
     setDirty(false); setBusy(false); setSelected(item.id); setError(null); setLoading(true); setReload(value => value + 1);
-    setNotice(item.status === "PENDING_CONNECTIONS" ? "submitted" : "saved");
+    setNotice(message === undefined ? (item.status === "PENDING_CONNECTIONS" ? "submitted" : "saved") : message);
   }, []);
   const markDirty = useCallback((value: boolean) => {
     setDirty(value);
@@ -204,7 +207,7 @@ export function HotelSetupsWorkspace({ api, language = "es" }: { api: AdminHotel
 
 function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
   id: string | null; api: AdminHotelSetupsApi; language: Language;
-  onDirty: (value: boolean) => void; onBusy: (value: boolean) => void; onSaved: (item: HotelSetupItem) => void;
+  onDirty: (value: boolean) => void; onBusy: (value: boolean) => void; onSaved: (item: HotelSetupItem, message?: "saved" | "submitted" | null) => void;
 }) {
   const text = copy[language];
   const [item, setItem] = useState<HotelSetupItem | null>(null), [structure, setStructure] = useState<HotelSetupStructure>(emptyStructure);
@@ -212,6 +215,7 @@ function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
   const [dirty, setDirty] = useState(false), [operation, setOperation] = useState<"save" | "submit" | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [stale, setStale] = useState(false), [ambiguousCreate, setAmbiguousCreate] = useState(false);
+  const [ownerBusy, setOwnerBusy] = useState(false);
   const [organizationMode, setOrganizationMode] = useState<"new" | "existing">("new");
   const [organizationName, setOrganizationName] = useState(""), [selectedOrganization, setSelectedOrganization] = useState<HotelSetupOrganization | null>(null);
   const pendingCreate = useRef<CreateHotelSetup | null>(null), mutation = useRef<AbortController | null>(null), locked = useRef(false);
@@ -228,14 +232,15 @@ function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
     return () => controller.abort();
   }, [api, id, reload, onDirty]);
   const denied = error instanceof HotelSetupApiError && [401, 403].includes(error.status);
-  const disabled = Boolean(operation || ambiguousCreate || denied);
+  const disabled = Boolean(operation || ownerBusy || ambiguousCreate || denied);
   function changed() { setDirty(true); onDirty(true); }
   function update(value: HotelSetupStructure) { setStructure(value); changed(); }
   function profile(field: keyof HotelSetupProfile, value: string) {
     update({ ...structure, profile: { ...structure.profile, [field]: value } });
   }
   async function execute(kind: "save" | "submit") {
-    if (locked.current || loading || stale || denied) return;
+    if (locked.current || ownerBusy || loading || stale || denied) return;
+    if (kind === "save" && item && !dirty) return;
     if (kind === "submit" && (!item || dirty || item.validationIssues.length)) return;
     locked.current = true; onBusy(true); setOperation(kind); setError(null);
     const controller = new AbortController(); mutation.current = controller;
@@ -321,18 +326,24 @@ function HotelSetupEditor({ id, api, language, onDirty, onBusy, onSaved }: {
             : issueLabel(issue.field, text);
         }))].map(label => <li key={label}>{label}</li>)}</ul>
       </div>}
-      <div className="pg-hotel-actions"><button className="pg-hotel-button pg-hotel-primary" type="submit" disabled={Boolean(operation || stale || denied || !canSave || (item && !dirty))}>
+      <div className="pg-hotel-actions"><button className="pg-hotel-button pg-hotel-primary" type="submit" disabled={Boolean(operation || ownerBusy || stale || denied || !canSave || (item && !dirty))}>
         {operation === "save" ? text.saving : ambiguousCreate ? text.retry : text.save}</button>
-        {item?.status === "PREPARING" && <button className="pg-hotel-button" type="button" disabled={Boolean(operation || dirty || stale || denied || item.validationIssues.length)} onClick={() => void execute("submit")}>
+        {item?.status === "PREPARING" && <button className="pg-hotel-button" type="button" disabled={Boolean(operation || ownerBusy || dirty || stale || denied || item.validationIssues.length)} onClick={() => void execute("submit")}>
           {operation === "submit" ? text.submitting : text.submit}</button>}
-        {item && <button className="pg-hotel-button" type="button" disabled={Boolean(operation)} onClick={() => { setLoading(true); setError(null); setReload(value => value + 1); }}>{dirty ? text.reload : text.reloadClean}</button>}
+        {item && <button className="pg-hotel-button" type="button" disabled={Boolean(operation || ownerBusy)} onClick={() => { setLoading(true); setError(null); setReload(value => value + 1); }}>{dirty ? text.reload : text.reloadClean}</button>}
       </div>
       {item?.status === "PREPARING" && <p className="pg-hotel-muted">{text.submitHelp}</p>}
     </footer>
+    {item && <HotelOwnerAccessPanel item={item} api={api} language={language} disabled={dirty || Boolean(operation) || stale || denied}
+      onBusy={value => { setOwnerBusy(value); onBusy(value); }} onChanged={result => {
+        setItem(result); setStructure({ profile: result.profile, categories: result.categories, rooms: result.rooms });
+        setStale(false); setDirty(false); onDirty(false); onSaved(result, null);
+      }} />}
     {item && item.activity?.length > 0 && <section className="pg-hotel-section" aria-label={text.history}><h3>{text.history}</h3>
       {item.activity.length === 50 && <p className="pg-hotel-muted">{text.historyLimit}</p>}
       <ol className="pg-hotel-history">{item.activity.map(entry => <li key={entry.version}>
-        <strong>{entry.action === "CREATED" ? text.createdEvent : entry.action === "STRUCTURE_SUBMITTED" ? text.submittedEvent : text.updatedEvent}</strong>
+        <strong>{entry.action === "CREATED" ? text.createdEvent : entry.action === "STRUCTURE_SUBMITTED" ? text.submittedEvent :
+          entry.action === "OWNER_INVITATION_CREATED" ? text.invitationCreatedEvent : entry.action === "OWNER_INVITATION_REVOKED" ? text.invitationRevokedEvent : text.updatedEvent}</strong>
         <p className="pg-hotel-muted">{entry.actorName}</p><time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString(language === "es" ? "es-PR" : "en-US", { timeZone: item.profile.timezone || "UTC" })}</time>
       </li>)}</ol>
     </section>}
