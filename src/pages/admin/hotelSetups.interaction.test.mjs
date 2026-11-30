@@ -25,7 +25,10 @@ function module(file, replacements = {}) {
 const apiModule = module("../../api/adminHotelSetups.ts");
 const { createAdminHotelSetupsApi, HotelSetupApiError } = await import(apiModule);
 const ownerPanelModule = module("./HotelOwnerAccessPanel.tsx", { "../../api/adminHotelSetups": apiModule });
-const { HotelSetupsWorkspace } = await import(module("./AdminHotelSetupsPage.tsx", { "../../api/adminHotelSetups": apiModule, "./HotelOwnerAccessPanel": ownerPanelModule }));
+const commercialApiModule = module("../../api/hotelCommercial.ts");
+const commercialPanelStub = `data:text/javascript;base64,${Buffer.from("export default function CommercialPanel(){return null;}").toString("base64")}`;
+const { HotelSetupsWorkspace } = await import(module("./AdminHotelSetupsPage.tsx", { "../../api/adminHotelSetups": apiModule, "./HotelOwnerAccessPanel": ownerPanelModule,
+  "../../api/hotelCommercial": commercialApiModule, "./HotelCommercialOfferPanel": commercialPanelStub }));
 
 const categoryKey = "10000000-0000-4000-8000-000000000001";
 const roomKey = "10000000-0000-4000-8000-000000000002";

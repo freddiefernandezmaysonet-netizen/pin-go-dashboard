@@ -3,6 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { createHotelsApi, HotelsApiError, type HotelsApi, type HotelSummary, type OwnerHotel } from "../../api/hotels";
 import "./HotelsPage.css";
 import { useAuth } from "../../auth/AuthProvider";
+import HotelBillingPanel from "./HotelBillingPanel";
+import type { HotelCommercialApi } from "../../api/hotelCommercial";
 
 const copy = {
   es: { title: "Tus hoteles", intro: "Revisa la configuración que Pin&Go está preparando para tu alojamiento.", language: "Idioma / Language",
@@ -42,7 +44,7 @@ export default function HotelsPage() {
   return <main className="pg-owner-hotels"><header className="pg-owner-heading"><div><h1>{text.title}</h1><p>{text.intro}</p></div>
     <label className="pg-owner-language">{text.language}<select aria-label={text.language} value={language} onChange={event => setLanguage(event.target.value as Language)}>
       <option value="es">Español</option><option value="en">English</option></select></label></header>
-    {id ? <HotelDetail key={`${user?.orgId}:${id}`} id={id} api={api} language={language} /> : <HotelList key={user?.orgId} api={api} language={language} />}
+    {id ? <HotelDetail key={`${user?.orgId}:${id}`} id={id} api={api} language={language} returnState={new URLSearchParams(window.location.search).get("checkout")} /> : <HotelList key={user?.orgId} api={api} language={language} />}
   </main>;
 }
 export function HotelList({ api, language = "es" }: { api: HotelsApi; language?: Language }) {
@@ -65,7 +67,7 @@ export function HotelList({ api, language = "es" }: { api: HotelsApi; language?:
       <p className="pg-owner-muted">{item.categoryCount} {item.categoryCount === 1 ? text.category.toLowerCase() : text.categories.toLowerCase()} · {item.roomCount} {item.roomCount === 1 ? text.room.toLowerCase() : text.rooms.toLowerCase()}</p>
       <strong>{text.view} →</strong></Link>)}</div></>;
 }
-export function HotelDetail({ id, api, language = "es" }: { id: string; api: HotelsApi; language?: Language }) {
+export function HotelDetail({ id, api, billingApi, language = "es", returnState }: { id: string; api: HotelsApi; billingApi?: HotelCommercialApi; language?: Language; returnState?: string | null }) {
   const text = copy[language];
   const [item, setItem] = useState<OwnerHotel | null>(null), [error, setError] = useState<unknown>(null), [loading, setLoading] = useState(true), [reload, setReload] = useState(0);
   useEffect(() => {
@@ -85,6 +87,7 @@ export function HotelDetail({ id, api, language = "es" }: { id: string; api: Hot
           [text.country, item.profile.country], [text.timezone, item.profile.timezone], [text.checkIn, item.profile.checkInTime], [text.checkOut, item.profile.checkOutTime]] as const)
           .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || text.notDefined}</dd></div>)}
       </dl><p className="pg-owner-muted">{text.review}</p></section>
+      <HotelBillingPanel key={`${item.organization.id}:${item.id}`} hotelId={item.id} organizationId={item.organization.id} api={billingApi} language={language} returnState={returnState === "return" || returnState === "cancel" ? returnState : null} />
       <section className="pg-owner-card"><h3>{text.structure} · {item.rooms.length}</h3>{item.rooms.length === 0 ? <p className="pg-owner-muted">{text.noRooms}</p> :
         <div className="pg-owner-rooms" role="region" aria-label={text.structure} tabIndex={0}><table><thead><tr><th scope="col">{text.room}</th><th scope="col">{text.category}</th><th scope="col">{text.capacity}</th><th scope="col">{text.floor}</th></tr></thead>
           <tbody>{item.rooms.map(room => <tr key={room.key}><td>{room.label}</td><td>{categories.get(room.categoryKey)?.name ?? text.notDefined}</td><td>{categories.get(room.categoryKey)?.capacity ?? "—"}</td><td>{room.floor || "—"}</td></tr>)}</tbody></table></div>}
