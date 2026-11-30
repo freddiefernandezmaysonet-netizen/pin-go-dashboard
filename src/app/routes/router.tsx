@@ -73,6 +73,7 @@ const HostCleaningsPage = lazy(() => import("../../pages/host-cleanings/HostClea
 const HostIncidentsPage = lazy(() => import("../../pages/pin-ai/HostIncidentsPage"));
 const AdminHaasPage = lazy(() => import("../../pages/admin/AdminHaasPage"));
 const AdminPinAIActivationPage = lazy(() => import("../../pages/admin/AdminPinAIActivationPage"));
+const AdminHotelSetupsPage = lazy(() => import("../../pages/admin/AdminHotelSetupsPage"));
 
 const GuestReviewPage = lazy(() => import("../../pages/public-booking/GuestReviewPage"));
 const ReputationPage = lazy(() => import("../../pages/reputation/ReputationPage"));
@@ -360,6 +361,7 @@ export const router = createBrowserRouter([
       { path: "/billing/cancel", element: <BillingCancelPage /> },
 
       { path: "/admin/haas", element: <PlatformAdminRoute><Suspense fallback={<p role="status">Cargando…</p>}><AdminHaasPage /></Suspense></PlatformAdminRoute> },
+      { path: "/admin/hotel-setups", element: <PlatformAdminRoute><Suspense fallback={<p role="status">Cargando / Loading…</p>}><AdminHotelSetupsPage /></Suspense></PlatformAdminRoute> },
       { path: "/admin/stay-time-review", element: <PlatformAdminRoute><AdminStayTimeReviewPage /></PlatformAdminRoute> },
       {
         path: "/admin/pin-ai",
