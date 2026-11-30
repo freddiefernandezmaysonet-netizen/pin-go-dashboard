@@ -27,6 +27,6 @@
 .pg-owner-rooms { overflow:auto; max-height:480px; border:1px solid #e2e8f0; border-radius:10px; }
 .pg-owner-rooms table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
 .pg-owner-rooms th,.pg-owner-rooms td { padding:10px 12px; border-bottom:1px solid #e2e8f0; overflow-wrap:anywhere; }
-.pg-owner-rooms th { background:#f8fafc; position:sticky; top:0; }
+.pg-owner-rooms th { background:#f8fafc; position:sticky; top:0; white-space:nowrap; }
 .pg-owner-rooms td:first-child { font-weight:700; }
 @media(max-width:600px) { .pg-owner-card { padding:16px; } .pg-owner-facts { grid-template-columns:minmax(0,1fr); } .pg-owner-hotels h1 { font-size:25px; } .pg-owner-language select { font-size:16px; } }
