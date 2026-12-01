@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": { "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "noEmit": true },
+  "include": ["src/api/hotelStayProposals.ts", "src/pages/hotels/HotelStayProposalsPanel.tsx", "src/vite-env.d.ts"]
+}

@@ -22,7 +22,8 @@
       "agent/stay-restrictions-removal-ui-v1": false,
       "agent/property-calendar-responsive-v1": false,
       "fix/stay-restrictions-iphone-date-width": false,
-      "agent/host-calendar-v1": false
+      "agent/host-calendar-v1": false,
+      "archive/hotel-work-2026-12-01": false
     }
   },
   "headers": [

@@ -98,7 +98,7 @@ test("owner workspace renders only its safe DTO and clears details on denied ref
   let denied = false;
   const hotel = { ...setup(), organization: { id: "org", name: "Cuenta" }, profile: { name: "Hotel", address1: "Dirección", city: "San Juan", region: null, postalCode: null,
     country: "Puerto Rico", timezone: "America/Puerto_Rico", checkInTime: "15:00", checkOutTime: "11:00" }, categories: [{ key: "category", name: "Doble", capacity: 2 }], rooms: [{ key: "room", label: "101", categoryKey: "category", floor: "1" }] };
-  const app = await mount(t, HotelDetail, { id: "hotel", language: "es", api: { read: async () => { if (denied) throw new HotelsApiError(404); return hotel; } } });
+  const app = await mount(t, HotelDetail, { id: "hotel", organizationId: "org", language: "es", api: { read: async () => { if (denied) throw new HotelsApiError(404); return hotel; } } });
   assert.match(app.container.textContent, /todavía no están activados/); assert.match(app.container.textContent, /Doble/);
   assert.doesNotMatch(app.container.textContent, /owner@example|Historial|Invitación/); assert.equal(app.container.querySelector("form"), null);
   denied = true; await click(app, "Actualizar"); assert.match(app.container.textContent, /no está disponible en tu cuenta/); assert.equal(app.container.querySelector("table"), null);

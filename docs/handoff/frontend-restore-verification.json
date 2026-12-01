@@ -1,0 +1,52 @@
+{
+  "verified": true,
+  "verification_method": "Independent empty bare repository; fetched only published GitHub production prerequisite, confirmed local-only tip absent, then verified/imported bundle and checked all refs and tree.",
+  "bundle_sha256": "c6b6677e55f9acd0ee7c75c86d37f5a3601784714560f5336e83f5b4ef46846a",
+  "prerequisite_commit": "8ff7262f6a6887e962af66d5d0c76fe7630a8ee3",
+  "local_only_tip_absent_before_import": true,
+  "restored_refs": [
+    {
+      "ref": "refs/heads/feat/hotel-commercial-offers",
+      "sha": "d9f76375013a13c673030b3ff7ff612d2565c09a",
+      "matches_original": true
+    },
+    {
+      "ref": "refs/heads/feat/hotel-guest-register",
+      "sha": "2d77d25d72a1dc9fcf55b9cb326386363cc9ec95",
+      "matches_original": true
+    },
+    {
+      "ref": "refs/heads/feat/hotel-stay-proposals",
+      "sha": "0022e6cb29b2ea9d156229ec6a49f83641d934e8",
+      "matches_original": true
+    },
+    {
+      "ref": "refs/heads/feat/managed-hotel-setup-foundation",
+      "sha": "717a682358afe86f0518af5aee49fb90762fd3d2",
+      "matches_original": true
+    },
+    {
+      "ref": "refs/heads/fix/hotel-automation-direction",
+      "sha": "667555aa28e24711d3f97dbf011db07176e02489",
+      "matches_original": true
+    }
+  ],
+  "restored_latest_tree": "8c4610f0e1e6a69ecf760ff818d9682a2c0eb2f8",
+  "checks": {
+    "bundle_verify": {
+      "exit": 0,
+      "stdout": "The bundle contains these 5 refs:\nd9f76375013a13c673030b3ff7ff612d2565c09a refs/heads/feat/hotel-commercial-offers\n2d77d25d72a1dc9fcf55b9cb326386363cc9ec95 refs/heads/feat/hotel-guest-register\n0022e6cb29b2ea9d156229ec6a49f83641d934e8 refs/heads/feat/hotel-stay-proposals\n717a682358afe86f0518af5aee49fb90762fd3d2 refs/heads/feat/managed-hotel-setup-foundation\n667555aa28e24711d3f97dbf011db07176e02489 refs/heads/fix/hotel-automation-direction\nThe bundle requires this ref:\n8ff7262f6a6887e962af66d5d0c76fe7630a8ee3 \nThe bundle uses this hash algorithm: sha1",
+      "stderr": "pin-go-dashboard-hotel-work-2026-12-01.bundle is okay"
+    },
+    "bundle_import": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": "From pin-go-dashboard-hotel-work-2026-12-01.bundle\n * [new branch]      fix/hotel-automation-direction -> fix/hotel-automation-direction\n * [new branch]      feat/managed-hotel-setup-foundation -> feat/managed-hotel-setup-foundation\n * [new branch]      feat/hotel-stay-proposals -> feat/hotel-stay-proposals\n * [new branch]      feat/hotel-guest-register -> feat/hotel-guest-register\n * [new branch]      feat/hotel-commercial-offers -> feat/hotel-commercial-offers"
+    },
+    "fsck": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  }
+}

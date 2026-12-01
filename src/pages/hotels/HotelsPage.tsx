@@ -46,7 +46,7 @@ export default function HotelsPage() {
   return <main className="pg-owner-hotels"><header className="pg-owner-heading"><div><h1>{text.title}</h1><p>{text.intro}</p></div>
     <label className="pg-owner-language">{text.language}<select aria-label={text.language} value={language} onChange={event => setLanguage(event.target.value as Language)}>
       <option value="es">Español</option><option value="en">English</option></select></label></header>
-    {id ? <HotelDetail key={`${user?.orgId}:${id}`} id={id} api={api} language={language} returnState={new URLSearchParams(window.location.search).get("checkout")} /> : <HotelList key={user?.orgId} api={api} language={language} />}
+    {id ? <HotelDetail key={`${user?.orgId}:${id}`} id={id} organizationId={user?.orgId ?? ""} api={api} language={language} returnState={new URLSearchParams(window.location.search).get("checkout")} /> : <HotelList key={user?.orgId} api={api} language={language} />}
   </main>;
 }
 export function HotelList({ api, language = "es" }: { api: HotelsApi; language?: Language }) {
@@ -69,19 +69,23 @@ export function HotelList({ api, language = "es" }: { api: HotelsApi; language?:
       <p className="pg-owner-muted">{item.categoryCount} {item.categoryCount === 1 ? text.category.toLowerCase() : text.categories.toLowerCase()} · {item.roomCount} {item.roomCount === 1 ? text.room.toLowerCase() : text.rooms.toLowerCase()}</p>
       <strong>{text.view} →</strong></Link>)}</div></>;
 }
-export function HotelDetail({ id, api, billingApi, registerApi, language = "es", returnState }: { id: string; api: HotelsApi; billingApi?: HotelCommercialApi; registerApi?: HotelGuestRegisterApi; language?: Language; returnState?: string | null }) {
+export function HotelDetail({ id, organizationId, api, billingApi, registerApi, language = "es", returnState }: { id: string; organizationId: string; api: HotelsApi; billingApi?: HotelCommercialApi; registerApi?: HotelGuestRegisterApi; language?: Language; returnState?: string | null }) {
   const text = copy[language];
   const [item, setItem] = useState<OwnerHotel | null>(null), [error, setError] = useState<unknown>(null), [loading, setLoading] = useState(true), [reload, setReload] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    api.read(id, controller.signal).then(result => { if (!controller.signal.aborted) setItem(result); })
+    api.read(id, controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      if (result.id !== id || result.organization.id !== organizationId || !organizationId) throw new HotelsApiError(403);
+      setItem(result); setError(null);
+    })
       .catch(reason => { if (!controller.signal.aborted) { setItem(null); setError(reason); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [api, id, reload]);
+  }, [api, id, organizationId, reload]);
   const categories = new Map(item?.categories.map(category => [category.key, category]));
   return <><div className="pg-owner-actions"><Link to="/hotels">← {text.back}</Link><button className="pg-owner-button" disabled={loading} onClick={() => { setError(null); setLoading(true); setReload(value => value + 1); }}>{text.refresh}</button></div>
     {loading && <p role="status">{text.loading}</p>}{error ? <p role="alert" className="pg-owner-error">{errorMessage(error, text)}</p> : null}
-    {item && <><section className="pg-owner-card"><div className="pg-owner-heading"><div><h2>{item.profile.name}</h2><p className="pg-owner-muted">{text.account}: {item.organization.name}</p></div>
+    {item && item.id === id && item.organization.id === organizationId && <><section className="pg-owner-card"><div className="pg-owner-heading"><div><h2>{item.profile.name}</h2><p className="pg-owner-muted">{text.account}: {item.organization.name}</p></div>
       <span className="pg-owner-badge">{item.status === "PENDING_CONNECTIONS" ? text.pending : text.preparing}</span></div>
       <div className="pg-owner-note"><p>{item.status === "PENDING_CONNECTIONS" ? text.pendingNote : text.preparationNote}</p><p>{text.inactive}</p></div>
       <h3>{text.profile}</h3><dl className="pg-owner-facts">

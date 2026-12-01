@@ -1,0 +1,85 @@
+{
+  "kind": "frontend-hotel-work-git-bundle",
+  "repository": "freddiefernandezmaysonet-netizen/pin-go-dashboard",
+  "date": "2026-12-01",
+  "bundle_name": "pin-go-dashboard-hotel-work-2026-12-01.bundle",
+  "bundle_bytes": 159566,
+  "bundle_sha256": "c6b6677e55f9acd0ee7c75c86d37f5a3601784714560f5336e83f5b4ef46846a",
+  "prerequisite_commit": "8ff7262f6a6887e962af66d5d0c76fe7630a8ee3",
+  "latest_original_commit": "667555aa28e24711d3f97dbf011db07176e02489",
+  "latest_original_tree": "8c4610f0e1e6a69ecf760ff818d9682a2c0eb2f8",
+  "refs": [
+    {
+      "name": "refs/heads/feat/hotel-commercial-offers",
+      "sha": "d9f76375013a13c673030b3ff7ff612d2565c09a"
+    },
+    {
+      "name": "refs/heads/feat/hotel-guest-register",
+      "sha": "2d77d25d72a1dc9fcf55b9cb326386363cc9ec95"
+    },
+    {
+      "name": "refs/heads/feat/hotel-stay-proposals",
+      "sha": "0022e6cb29b2ea9d156229ec6a49f83641d934e8"
+    },
+    {
+      "name": "refs/heads/feat/managed-hotel-setup-foundation",
+      "sha": "717a682358afe86f0518af5aee49fb90762fd3d2"
+    },
+    {
+      "name": "refs/heads/fix/hotel-automation-direction",
+      "sha": "667555aa28e24711d3f97dbf011db07176e02489"
+    }
+  ],
+  "bundle_heads": [
+    "d9f76375013a13c673030b3ff7ff612d2565c09a refs/heads/feat/hotel-commercial-offers",
+    "2d77d25d72a1dc9fcf55b9cb326386363cc9ec95 refs/heads/feat/hotel-guest-register",
+    "0022e6cb29b2ea9d156229ec6a49f83641d934e8 refs/heads/feat/hotel-stay-proposals",
+    "717a682358afe86f0518af5aee49fb90762fd3d2 refs/heads/feat/managed-hotel-setup-foundation",
+    "667555aa28e24711d3f97dbf011db07176e02489 refs/heads/fix/hotel-automation-direction"
+  ],
+  "snapshot_base_remote_commit": "94485cf2475a00e2da72883ce5bda917fa9a189e",
+  "snapshot_base_tree": "f85948657e812cd880c9354bfbfb6ff5934a1dac",
+  "snapshot_changed_paths": [
+    "src/api/hotelStayProposals.ts",
+    "src/pages/hotels/HotelStayProposalsPanel.css",
+    "src/pages/hotels/HotelStayProposalsPanel.tsx",
+    "src/pages/hotels/HotelsPage.tsx",
+    "src/pages/hotels/hotelOwnerEntry.interaction.test.mjs",
+    "src/pages/hotels/hotelStayProposals.interaction.test.mjs",
+    "tests/fixtures/hotel-stay-proposals.mjs",
+    "tests/hotel-automation-boundary.browser.mjs",
+    "tsconfig.hotel-stay-proposals.json"
+  ],
+  "high_confidence_secret_findings": [],
+  "excluded_path_findings": [],
+  "archive_branch": "archive/hotel-work-2026-12-01",
+  "archive_source_commit": "667555aa28e24711d3f97dbf011db07176e02489",
+  "archive_source_tree": "8c4610f0e1e6a69ecf760ff818d9682a2c0eb2f8",
+  "archive_extra_paths": [
+    "vercel.json",
+    "docs/handoff/"
+  ],
+  "archive_commit_note": "GitHub API publication uses a new commit; original commit identities, parentage and five branches are preserved in the bundle.",
+  "source_worktrees_clean": true,
+  "bundle_restore_verified_from_independent_github_base": true,
+  "publication_state": "historical archive; not a deployment or acceptance of the earlier hotel architecture",
+  "remote_equivalents": [
+    {
+      "local_branch": "feat/managed-hotel-setup-foundation",
+      "published_sha": "717a682358afe86f0518af5aee49fb90762fd3d2",
+      "content_equal": true
+    },
+    {
+      "local_branch": "feat/hotel-commercial-offers",
+      "published_sha": "d9f76375013a13c673030b3ff7ff612d2565c09a",
+      "content_equal": true
+    },
+    {
+      "local_branch": "feat/hotel-guest-register",
+      "local_sha": "2d77d25d72a1dc9fcf55b9cb326386363cc9ec95",
+      "published_sha": "94485cf2475a00e2da72883ce5bda917fa9a189e",
+      "content_equal": true,
+      "tree": "f85948657e812cd880c9354bfbfb6ff5934a1dac"
+    }
+  ]
+}
