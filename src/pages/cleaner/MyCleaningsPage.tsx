@@ -1,3 +1,4 @@
+import { RoomCleanings } from "./RoomCleanings";
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { logout } from "../../api/auth";
@@ -46,6 +47,7 @@ export default function MyCleaningsPage() {
   return <main className="pg-cleaner">
     <header><div><h1>{t("Mis limpiezas", "My cleanings")}</h1><p>{profile.data?.fullName}</p></div><button disabled={busy} onClick={() => void act(async () => { await logout(); cache.clear(); await refresh(); })}>{t("Cerrar sesión", "Sign out")}</button></header>
     <label>{t("Idioma", "Language")} <select aria-label={t("Idioma", "Language")} value={profile.data?.preferredLanguage ?? "en"} disabled={busy || !profile.data} onChange={event => { const language = event.target.value as "es" | "en"; void act(async () => { await updateCleanerLanguage(language); await cache.invalidateQueries({ queryKey: ["cleaner-profile", user?.id] }); }); }}><option value="es">Español</option><option value="en">English</option></select></label>
+    {user?.id && profile.data && <RoomCleanings userId={user.id} es={es} />}
     <nav aria-label={t("Vistas de limpieza", "Cleaning views")}>{(["today", "upcoming", "overdue", "history", "all"] as const).map((key, i) => <button key={key} aria-pressed={view === key} onClick={() => { setView(key); setFilters(EMPTY_FILTERS); setDraftFilters(EMPTY_FILTERS); setFilterError(false); setCancelTarget(null); }}>{[t("Hoy", "Today"), t("Próximas", "Upcoming"), t("Pendientes anteriores", "Earlier unfinished"), t("Historial", "History"), t("Todas", "All")][i]}</button>)}</nav>
     <form role="search" aria-label={t("Filtrar limpiezas", "Filter cleanings")} className="pg-cleaner-filters" onSubmit={event => {
       event.preventDefault();
