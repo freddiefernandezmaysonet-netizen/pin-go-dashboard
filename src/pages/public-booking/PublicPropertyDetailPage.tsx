@@ -24,6 +24,7 @@ const PublicReviewsSection = lazy(async () => {
 
 type PublicProperty = {
   doubleRoomCapacity?: number;
+  roomCategoryName?: string;
   pinAIEnabled?: boolean;
   id: string;
   organizationId: string;
@@ -145,7 +146,7 @@ type StayAvailabilityResult = {
 };
 
 type StayQuoteRequest = StayAvailabilityRequest & {
-  rooms?: { roomCount: number; guestCount: number };
+  rooms?: { roomCount: number; guestCount: number; roomGuests: Array<{adults: number; children: number}> };
   selectedAmenityIds: string[];
 };
 
@@ -1730,7 +1731,13 @@ export default function PublicPropertyDetailPage() {
   securePreCheckinRequirementAccepted,
   setSecurePreCheckinRequirementAccepted,
 ] = useState(false);
-  const [roomCount, setRoomCount] = useState(1);
+  const [roomParty, setRoomParty] = useState(() => {
+    const guests = bookingSearchHandoff?.guests ?? 2;
+    return Array.from({ length: Math.ceil(guests / 2) }, (_, i) => ({
+      adults: Math.min(2, guests - 2 * i), children: 0,
+    }));
+  });
+  const roomCount = roomParty.length;
   const [selectedAmenityIds, setSelectedAmenityIds] = useState<string[]>([]);
   const [availabilityResult, setAvailabilityResult] = useState<StayAvailabilityResult | null>(null);
   const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
@@ -1746,8 +1753,10 @@ export default function PublicPropertyDetailPage() {
     fromDateInputValue(bookingSearchHandoff?.checkIn ?? "") ?? new Date()
   );
 
-  const [adults, setAdults] = useState(bookingSearchHandoff?.guests ?? 1);
-  const [children, setChildren] = useState(0);
+  const [wholeAdults, setAdults] = useState(bookingSearchHandoff?.guests ?? 1);
+  const [wholeChildren, setChildren] = useState(0);
+  const adults = property?.doubleRoomCapacity ? roomParty.reduce((sum, r) => sum + r.adults, 0) : wholeAdults;
+  const children = property?.doubleRoomCapacity ? roomParty.reduce((sum, r) => sum + r.children, 0) : wholeChildren;
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
   const [checkoutStarted, setCheckoutStarted] = useState(false);
   const [confirmationStarted, setConfirmationStarted] = useState(false);
@@ -1981,7 +1990,7 @@ const currentAvailability =
 
 
 const roomGuests = adults + children;
-const validRoomCount = !roomCapacity || (roomCount <= roomGuests && roomGuests <= roomCount * 2);
+const validRoomCount = !roomCapacity || (roomCount <= roomCapacity && adults >= 1 && roomParty.every(r => r.adults + r.children >= 1 && r.adults + r.children <= 2) && (!property?.maxGuests || roomGuests <= property.maxGuests));
 const quoteRequest = useMemo(() => {
   if (!validRoomCount || !availabilityRequest || currentAvailability !== "available") return null;
   return {
@@ -1989,10 +1998,10 @@ const quoteRequest = useMemo(() => {
     checkIn: availabilityRequest.checkIn,
     checkOut: availabilityRequest.checkOut,
     selectedAmenityIds,
-    rooms: roomCapacity ? { roomCount, guestCount: roomGuests } : undefined,
+    rooms: roomCapacity ? { roomCount, guestCount: roomGuests, roomGuests: roomParty } : undefined,
     attempt: quoteAttempt,
   };
-}, [availabilityRequest, currentAvailability, selectedAmenityIds, quoteAttempt, validRoomCount, roomCapacity, roomCount, roomGuests]);
+}, [availabilityRequest, currentAvailability, selectedAmenityIds, quoteAttempt, validRoomCount, roomCapacity, roomCount, roomGuests, roomParty]);
 
 const currentQuote = quoteRequest && quoteResult?.request === quoteRequest
   ? quoteResult
@@ -2392,7 +2401,7 @@ useEffect(() => {
         },
        body: JSON.stringify({
   propertyId: property.id,
-  ...(roomCapacity ? { roomCount } : {}),
+  ...(roomCapacity ? { roomCount, roomGuests: roomParty } : {}),
   bookingCampaign: parseBookingCampaign(bookingSearch),
   expectedTotalAmountCents: pricing?.totalAmount != null ? Math.round(Number(pricing.totalAmount) * 100) : undefined,
   checkIn,
@@ -3519,7 +3528,7 @@ return (
      />
   </div>
 </div>
-                        <div className="pbe-legacy-guests pbe-guest-stage" style={styles.guestSelector}>
+                        {!roomCapacity && <div className="pbe-legacy-guests pbe-guest-stage" style={styles.guestSelector}>
                       <div style={styles.guestRow}>
                         <div>
   <div style={styles.guestLabel}>
@@ -3615,15 +3624,35 @@ return (
                           </button>
                         </div>
                       </div>
-                    </div>
+                    </div>}
 
-                    {roomCapacity && (
-                      <label>{preferredLanguage === "es" ? "Habitaciones dobles" : "Double rooms"}{" "}
-                        <select value={roomCount} onChange={event => setRoomCount(Number(event.target.value))}>
-                          {Array.from({ length: roomCapacity }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-                        </select>
-                      </label>
-                    )}
+                    {roomCapacity && <div className="pbe-room-list">
+                      {roomParty.map((room, index) => <fieldset key={index}>
+                        <legend>{preferredLanguage === "es" ? "Habitación" : "Room"} {index + 1} · {property.roomCategoryName || (preferredLanguage === "es" ? "Doble" : "Double")}</legend>
+                        {(["adults", "children"] as const).map(key => <label key={key}>
+                          {copy[key]}
+                          <select value={room[key]} onChange={e => {
+                            const value = Number(e.target.value);
+                            setRoomParty(previous => previous.map((entry, i) => i === index ? { ...entry, [key]: value } : entry));
+                          }}>
+                            {[0, 1, 2].map(value => <option key={value} value={value}
+                              disabled={value + room[key === "adults" ? "children" : "adults"] > 2 ||
+                                (!!property.maxGuests && value > room[key] && roomGuests - room[key] + value > property.maxGuests)}>
+                              {value}
+                            </option>)}
+                          </select>
+                        </label>)}
+                        {roomCount > 1 && <button type="button" className="pbe-outline-action" onClick={() =>
+                          setRoomParty(previous => previous.filter((_, i) => i !== index))}>
+                          {preferredLanguage === "es" ? "Quitar habitación" : "Remove room"}
+                        </button>}
+                      </fieldset>)}
+                      <button type="button" className="pbe-outline-action"
+                        disabled={roomCount >= roomCapacity || (!!property.maxGuests && roomGuests >= property.maxGuests)}
+                        onClick={() => setRoomParty(previous => [...previous, { adults: 1, children: 0 }])}>
+                        {preferredLanguage === "es" ? "+ Añadir habitación" : "+ Add room"}
+                      </button>
+                    </div>}
                     <div id="pbe-stay-total" tabIndex={-1} style={{ scrollMarginTop: 110 }}>
                       {hasSelectedStay && (
                         <div className="pbe-price-summary" style={styles.priceBox}>

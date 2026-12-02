@@ -1234,3 +1234,10 @@
   .pbe-reservation-bar-dates { font-size: 14px !important; }
   .pbe-reservation-bar-action { padding: 12px 18px; font-size: 14px !important; }
 }
+
+.pbe-room-list { display: grid; gap: 12px; margin: 16px 0; }
+.pbe-room-list fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; }
+.pbe-room-list legend { font-weight: 700; padding: 0 4px; }
+.pbe-room-list label { display: inline-flex; align-items: center; gap: 6px; }
+.pbe-room-list select { min-height: 40px; padding: 4px 8px; }
+.pbe-room-list > button { justify-self: start; }
