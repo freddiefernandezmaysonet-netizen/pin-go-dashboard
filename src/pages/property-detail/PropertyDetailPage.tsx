@@ -12,7 +12,8 @@ import { getVisibleReservationSourceLabel } from "../../lib/whiteLabel";
 import { useAuth } from "../../auth/AuthProvider";
 
 type PropertyRow = {
-  roomCategories?: Array<{ baseType?: string | null; id: string; name: string; maxOccupants: number; rooms: Array<{id: string; label: string}> }>;
+  roomLockOptions?: Array<{id: string; name: string}>;
+  roomCategories?: Array<{ baseType?: string | null; id: string; name: string; maxOccupants: number; rooms: Array<{id: string; label: string; lockId?: string | null}> }>;
   id: string;
   name: string;
   locks: number;
@@ -702,6 +703,24 @@ export function PropertyDetailPage() {
   const [guestExperienceEnabled, setGuestExperienceEnabled] = useState(true);
   const [guestExperienceDevices, setGuestExperienceDevices] = useState<DeviceExperienceMap>({});
 
+  const [savingRoomLock, setSavingRoomLock] = useState(false);
+  const [roomLockMessage, setRoomLockMessage] = useState("");
+  const spanish = navigator.language.startsWith("es");
+  async function assignRoomLock(roomId: string, previousLockId: string | null, lockId: string | null) {
+    setSavingRoomLock(true);
+    setRoomLockMessage("");
+    try {
+      const response = await fetch(`${API_BASE}/api/properties/${id}/rooms/${roomId}/lock`, {
+        method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lockId, previousLockId }),
+      });
+      if (!response.ok) throw new Error();
+      await loadData();
+    } catch {
+      setRoomLockMessage(spanish ? "No se pudo guardar. Actualiza para ver las cerraduras disponibles." : "Could not save. Refresh to see available locks.");
+    } finally { setSavingRoomLock(false); }
+  }
+
   const isAutomationPremium = true;
 
   const loadData = useCallback(async () => {
@@ -1209,7 +1228,16 @@ function removeGuestExperienceDevice(deviceId: string) {
           <ul>{item.roomCategories.map(c => {
             const preset = roomTypes.find(option => option.id === c.baseType);
             const typeLabel = navigator.language.startsWith("es") ? preset?.es : preset?.en;
-            return <li key={c.id}><strong>{c.name}</strong>{typeLabel && typeLabel !== c.name && ` · ${typeLabel}`} · {c.maxOccupants} {navigator.language.startsWith("es") ? "huéspedes por habitación" : "guests per room"} · {c.rooms.map(r => r.label).join(", ")}</li>; })}</ul>
+            return <li key={c.id}><strong>{c.name}</strong>{typeLabel && typeLabel !== c.name && ` · ${typeLabel}`} · {c.maxOccupants} {navigator.language.startsWith("es") ? "huéspedes por habitación" : "guests per room"} · {c.rooms.map(r => r.label).join(", ")}
+              {["ADMIN", "ORG_ADMIN", "PLATFORM_ADMIN"].includes(user?.role ?? "") && <details><summary>{spanish ? "Vincular cerraduras" : "Link locks"}</summary>
+                {c.rooms.map(room => <label key={room.id} style={{display:"block", margin:"8px 0"}}>{room.label} · {spanish ? "Cerradura" : "Lock"} <select
+                  disabled={savingRoomLock} value={room.lockId ?? ""}
+                  onChange={event => void assignRoomLock(room.id, room.lockId ?? null, event.target.value || null)}>
+                  <option value="">{spanish ? "Sin vincular" : "Unassigned"}</option>
+                  {room.lockId && !item.roomLockOptions?.some(lock => lock.id === room.lockId) && <option value={room.lockId} disabled>{spanish ? "Cerradura inactiva" : "Inactive lock"}</option>}
+                  {item.roomLockOptions?.filter(lock => lock.id === room.lockId || !item.roomCategories?.some(cat => cat.rooms.some(r => r.lockId === lock.id))).map(lock => <option key={lock.id} value={lock.id}>{lock.name}</option>)}
+                </select></label>)}</details>}</li>; })}</ul>
+          {roomLockMessage && <p role="alert">{roomLockMessage}</p>}
         </section>}
 
         <div
