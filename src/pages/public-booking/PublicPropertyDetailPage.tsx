@@ -25,6 +25,8 @@ const PublicReviewsSection = lazy(async () => {
 type PublicProperty = {
   doubleRoomCapacity?: number;
   roomCategoryName?: string;
+  defaultRoomCategoryId?: string;
+  roomCategories?: Array<{categoryId: string; name: string; maxOccupants: number; capacity: number}>;
   pinAIEnabled?: boolean;
   id: string;
   organizationId: string;
@@ -134,6 +136,7 @@ type PublicPricingQuote = {
 };
 
 type StayAvailabilityRequest = {
+  categoryIds?: string[];
   roomCount?: number;
   propertyId: string;
   checkIn: string;
@@ -1734,6 +1737,7 @@ export default function PublicPropertyDetailPage() {
   const [roomParty, setRoomParty] = useState(() => {
     const guests = bookingSearchHandoff?.guests ?? 2;
     return Array.from({ length: Math.ceil(guests / 2) }, (_, i) => ({
+      categoryId: "",
       adults: Math.min(2, guests - 2 * i), children: 0,
     }));
   });
@@ -1976,10 +1980,16 @@ const stayLimitMessage = hasSelectedStay && nights < minimumNights
 const validStay = hasSelectedStay && !stayLimitMessage;
 const roomCapacity = property?.doubleRoomCapacity;
 const requestedRooms = roomCapacity ? roomCount : undefined;
+const roomChoices = useMemo(() => roomParty.map(room => ({
+  ...room, categoryId: room.categoryId || property?.defaultRoomCategoryId,
+})), [roomParty, property?.defaultRoomCategoryId]);
+function roomCapacityFor(id?: string) {
+  return property?.roomCategories?.find(category => category.categoryId === id)?.maxOccupants ?? 2;
+}
 const availabilityRequest = useMemo(() => {
   if (!propertyId || !validStay) return null;
-  return { propertyId, checkIn, checkOut, roomCount: requestedRooms, attempt: availabilityAttempt };
-}, [propertyId, validStay, checkIn, checkOut, availabilityAttempt, requestedRooms]);
+  return { propertyId, checkIn, checkOut, roomCount: requestedRooms, categoryIds: requestedRooms && property?.defaultRoomCategoryId ? roomChoices.map(r => r.categoryId!) : undefined, attempt: availabilityAttempt };
+}, [propertyId, validStay, checkIn, checkOut, availabilityAttempt, requestedRooms, roomChoices, property?.defaultRoomCategoryId]);
 
 // Match the specific request so a retry or A → B → A selection cannot
 // reopen the guest form with availability from an earlier selection.
@@ -1990,7 +2000,7 @@ const currentAvailability =
 
 
 const roomGuests = adults + children;
-const validRoomCount = !roomCapacity || (roomCount <= roomCapacity && adults >= 1 && roomParty.every(r => r.adults + r.children >= 1 && r.adults + r.children <= 2) && (!property?.maxGuests || roomGuests <= property.maxGuests));
+const validRoomCount = !roomCapacity || (roomCount <= roomCapacity && adults >= 1 && roomChoices.every(r => r.adults + r.children >= 1 && r.adults + r.children <= roomCapacityFor(r.categoryId)) && (!property?.maxGuests || roomGuests <= property.maxGuests));
 const quoteRequest = useMemo(() => {
   if (!validRoomCount || !availabilityRequest || currentAvailability !== "available") return null;
   return {
@@ -1998,17 +2008,17 @@ const quoteRequest = useMemo(() => {
     checkIn: availabilityRequest.checkIn,
     checkOut: availabilityRequest.checkOut,
     selectedAmenityIds,
-    rooms: roomCapacity ? { roomCount, guestCount: roomGuests, roomGuests: roomParty } : undefined,
+    rooms: roomCapacity ? { roomCount, guestCount: roomGuests, roomGuests: roomChoices } : undefined,
     attempt: quoteAttempt,
   };
-}, [availabilityRequest, currentAvailability, selectedAmenityIds, quoteAttempt, validRoomCount, roomCapacity, roomCount, roomGuests, roomParty]);
+}, [availabilityRequest, currentAvailability, selectedAmenityIds, quoteAttempt, validRoomCount, roomCapacity, roomCount, roomGuests, roomChoices]);
 
 const currentQuote = quoteRequest && quoteResult?.request === quoteRequest
   ? quoteResult
   : null;
 const pricing = currentQuote?.pricing ?? null;
 const canContinue = currentAvailability === "available" && Boolean(pricing);
-const quoteStatusMessage = stayLimitMessage ?? (!validRoomCount ? (preferredLanguage === "es" ? "Selecciona entre uno y dos huéspedes por habitación." : "Select one to two guests per room.") :
+const quoteStatusMessage = stayLimitMessage ?? (!validRoomCount ? (preferredLanguage === "es" ? "Revisa la ocupación de las habitaciones y el total de huéspedes." : "Check the occupancy of each room and the total guest count.") :
   currentAvailability === "conflict" ? copy.stayBecameUnavailable :
   currentAvailability === "unavailable" ? copy.stayUnavailable :
   currentAvailability === "error" ? copy.availabilityError :
@@ -2260,7 +2270,7 @@ useEffect(() => {
       const response = await fetch(`${API_BASE}/api/public-booking/check-availability`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ propertyId, checkIn, checkOut, roomCount: request.roomCount }),
+        body: JSON.stringify({ propertyId, checkIn, checkOut, roomCount: request.roomCount, categoryIds: request.categoryIds }),
         signal: controller.signal,
       });
       const data = await response.json();
@@ -2401,7 +2411,7 @@ useEffect(() => {
         },
        body: JSON.stringify({
   propertyId: property.id,
-  ...(roomCapacity ? { roomCount, roomGuests: roomParty } : {}),
+  ...(roomCapacity ? { roomCount, roomGuests: roomChoices } : {}),
   bookingCampaign: parseBookingCampaign(bookingSearch),
   expectedTotalAmountCents: pricing?.totalAmount != null ? Math.round(Number(pricing.totalAmount) * 100) : undefined,
   checkIn,
@@ -3627,16 +3637,24 @@ return (
                     </div>}
 
                     {roomCapacity && <div className="pbe-room-list">
-                      {roomParty.map((room, index) => <fieldset key={index}>
-                        <legend>{preferredLanguage === "es" ? "Habitación" : "Room"} {index + 1} · {property.roomCategoryName || (preferredLanguage === "es" ? "Doble" : "Double")}</legend>
+                      {roomChoices.map((room, index) => <fieldset key={index}>
+                        <legend>{preferredLanguage === "es" ? "Habitación" : "Room"} {index + 1}</legend>
+                        {property.roomCategories && <label>{preferredLanguage === "es" ? "Categoría" : "Category"}
+                          <select value={room.categoryId} onChange={e => {
+                            const categoryId = e.target.value;
+                            setRoomParty(previous => previous.map((entry, i) => i === index ? {...entry, categoryId} : entry));
+                          }}>
+                            {property.roomCategories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}
+                          </select>
+                        </label>}
                         {(["adults", "children"] as const).map(key => <label key={key}>
                           {copy[key]}
                           <select value={room[key]} onChange={e => {
                             const value = Number(e.target.value);
                             setRoomParty(previous => previous.map((entry, i) => i === index ? { ...entry, [key]: value } : entry));
                           }}>
-                            {[0, 1, 2].map(value => <option key={value} value={value}
-                              disabled={value + room[key === "adults" ? "children" : "adults"] > 2 ||
+                            {Array.from({length: Math.max(room[key], Math.min(roomCapacityFor(room.categoryId), property.maxGuests ?? 99)) + 1}, (_, n) => n).map(value => <option key={value} value={value}
+                              disabled={value + room[key === "adults" ? "children" : "adults"] > roomCapacityFor(room.categoryId) ||
                                 (!!property.maxGuests && value > room[key] && roomGuests - room[key] + value > property.maxGuests)}>
                               {value}
                             </option>)}
@@ -3649,7 +3667,7 @@ return (
                       </fieldset>)}
                       <button type="button" className="pbe-outline-action"
                         disabled={roomCount >= roomCapacity || (!!property.maxGuests && roomGuests >= property.maxGuests)}
-                        onClick={() => setRoomParty(previous => [...previous, { adults: 1, children: 0 }])}>
+                        onClick={() => setRoomParty(previous => [...previous, { categoryId: "", adults: 1, children: 0 }])}>
                         {preferredLanguage === "es" ? "+ Añadir habitación" : "+ Add room"}
                       </button>
                     </div>}
