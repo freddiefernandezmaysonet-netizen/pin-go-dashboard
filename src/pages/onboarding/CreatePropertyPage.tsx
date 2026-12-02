@@ -1,3 +1,4 @@
+import { roomTypes } from "../../lib/roomTypes";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { createProperty } from "../../api/properties";
@@ -98,15 +99,6 @@ function loadGooglePlaces(apiKey: string) {
   return googleMapsLoader;
 }
 
-const roomTypes = [
-  { en: "Single", es: "Individual", guests: "1" },
-  { en: "Double", es: "Doble", guests: "2" },
-  { en: "Twin", es: "Doble con dos camas", guests: "2" },
-  { en: "Triple", es: "Triple", guests: "3" },
-  { en: "Suite", es: "Suite", guests: "" },
-  { en: "Family", es: "Familiar", guests: "" },
-];
-
 export default function CreatePropertyPage() {
   const navigate = useNavigate();
   const autocompleteMountRef = useRef<HTMLDivElement>(null);
@@ -124,9 +116,9 @@ export default function CreatePropertyPage() {
     setCategories(previous => previous.map((c, i) => i === index ? { ...c, [key]: value } : c));
   }
   function selectRoomType(index: number, type: string) {
-    const preset = roomTypes.find(option => option.en === type);
+    const preset = roomTypes.find(option => option.id === type);
     setCategories(previous => previous.map((category, i) => i === index
-      ? { ...category, type, name: preset ? (es ? preset.es : preset.en) : "", maxOccupants: preset?.guests ?? "" }
+      ? { ...category, type, maxOccupants: preset?.guests ?? "" }
       : category));
   }
   const [name, setName] = useState("");
@@ -415,12 +407,19 @@ export default function CreatePropertyPage() {
         );
       }
 
-      const roomCategories = categories.map(c => ({ name: c.name.trim(), maxOccupants: Number(c.maxOccupants),
-        rooms: c.labels.split(",").map(label => label.trim()) }));
+      const roomCategories = categories.map(c => {
+        const preset = roomTypes.find(option => option.id === c.type);
+        return {
+          baseType: c.type,
+          name: c.name.trim() || (preset ? (es ? preset.es : preset.en) : ""),
+          maxOccupants: Number(c.maxOccupants),
+          rooms: c.labels.split(",").map(label => label.trim()),
+        };
+      });
       if (independent) {
         const labels = roomCategories.flatMap(c => c.rooms.map(label => label.toLowerCase()));
         const names = roomCategories.map(c => c.name.toLowerCase());
-        if (labels.includes("") || new Set(labels).size !== labels.length || new Set(names).size !== names.length) {
+        if (names.includes("") || labels.includes("") || new Set(labels).size !== labels.length || new Set(names).size !== names.length) {
           throw Error(es ? "Revisa los nombres de las categorías y habitaciones. Cada nombre debe ser único." :
             "Check the category names and room labels. Each name must be unique.");
         }
@@ -509,15 +508,16 @@ export default function CreatePropertyPage() {
               <label>{es ? "Tipo de habitación" : "Room type"}
                 <select required style={inputStyle} value={c.type} onChange={e => selectRoomType(index, e.target.value)}>
                   <option value="">{es ? "Selecciona una categoría" : "Select a category"}</option>
-                  {roomTypes.map(option => <option key={option.en} value={option.en}
-                    disabled={categories.some((other, i) => i !== index && other.type === option.en)}>
+                  {roomTypes.map(option => <option key={option.id} value={option.id}>
                     {es ? option.es : option.en}
                   </option>)}
-                  <option value="custom">{es ? "Personalizada" : "Custom"}</option>
+                  <option value="CUSTOM">{es ? "Personalizada" : "Custom"}</option>
                 </select>
               </label>
-              {c.type === "custom" && <label>{es ? "Nombre de la categoría" : "Category name"}
-                <input required maxLength={100} style={inputStyle} value={c.name} placeholder={es ? "Suite con terraza" : "Terrace suite"} onChange={e => editCategory(index, "name", e.target.value)} />
+              {c.type && <label>{c.type === "CUSTOM"
+                ? (es ? "Nombre de la categoría" : "Category name")
+                : (es ? "Nombre comercial (opcional)" : "Display name (optional)") }
+                <input required={c.type === "CUSTOM"} maxLength={100} style={inputStyle} value={c.name} placeholder={es ? "Ej. Doble con balcón" : "E.g. Double with balcony"} onChange={e => editCategory(index, "name", e.target.value)} />
               </label>}
               <label>{es ? "Huéspedes por habitación" : "Guests per room"}
                 <input required type="number" min="1" step="1" style={inputStyle} value={c.maxOccupants} onChange={e => editCategory(index, "maxOccupants", e.target.value)} />

@@ -1,3 +1,4 @@
+import { roomTypes } from "../../lib/roomTypes";
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ActivateLockModal } from "../../components/dashboard/ActivateLockModal";
@@ -11,7 +12,7 @@ import { getVisibleReservationSourceLabel } from "../../lib/whiteLabel";
 import { useAuth } from "../../auth/AuthProvider";
 
 type PropertyRow = {
-  roomCategories?: Array<{ id: string; name: string; maxOccupants: number; rooms: Array<{id: string; label: string}> }>;
+  roomCategories?: Array<{ baseType?: string | null; id: string; name: string; maxOccupants: number; rooms: Array<{id: string; label: string}> }>;
   id: string;
   name: string;
   locks: number;
@@ -1205,7 +1206,10 @@ function removeGuestExperienceDevice(deviceId: string) {
 
         {!!item.roomCategories?.length && <section>
           <h2>{navigator.language.startsWith("es") ? "Habitaciones" : "Rooms"}</h2>
-          <ul>{item.roomCategories.map(c => <li key={c.id}><strong>{c.name}</strong> · {c.maxOccupants} {navigator.language.startsWith("es") ? "huéspedes por habitación" : "guests per room"} · {c.rooms.map(r => r.label).join(", ")}</li>)}</ul>
+          <ul>{item.roomCategories.map(c => {
+            const preset = roomTypes.find(option => option.id === c.baseType);
+            const typeLabel = navigator.language.startsWith("es") ? preset?.es : preset?.en;
+            return <li key={c.id}><strong>{c.name}</strong>{typeLabel && typeLabel !== c.name && ` · ${typeLabel}`} · {c.maxOccupants} {navigator.language.startsWith("es") ? "huéspedes por habitación" : "guests per room"} · {c.rooms.map(r => r.label).join(", ")}</li>; })}</ul>
         </section>}
 
         <div
