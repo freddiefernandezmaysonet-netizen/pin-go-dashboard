@@ -1,0 +1,21 @@
+:8080 {
+    header X-Robots-Tag "noindex, nofollow"
+    handle_path /backend/* {
+        @brand path /api/public/brand-context
+        handle @brand {
+            reverse_proxy api-multiroom.railway.internal:8080 {
+                header_up X-Forwarded-Host localhost
+                header_up -X-Pin-Go-Brand-Hostname
+            }
+        }
+        reverse_proxy api-multiroom.railway.internal:8080
+    }
+    handle /api/* {
+        reverse_proxy api-multiroom.railway.internal:8080
+    }
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

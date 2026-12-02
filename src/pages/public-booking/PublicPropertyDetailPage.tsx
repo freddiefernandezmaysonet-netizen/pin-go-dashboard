@@ -23,6 +23,7 @@ const PublicReviewsSection = lazy(async () => {
 });
 
 type PublicProperty = {
+  doubleRoomCapacity?: number;
   pinAIEnabled?: boolean;
   id: string;
   organizationId: string;
@@ -132,6 +133,7 @@ type PublicPricingQuote = {
 };
 
 type StayAvailabilityRequest = {
+  roomCount?: number;
   propertyId: string;
   checkIn: string;
   checkOut: string;
@@ -143,6 +145,7 @@ type StayAvailabilityResult = {
 };
 
 type StayQuoteRequest = StayAvailabilityRequest & {
+  rooms?: { roomCount: number; guestCount: number };
   selectedAmenityIds: string[];
 };
 
@@ -1727,6 +1730,7 @@ export default function PublicPropertyDetailPage() {
   securePreCheckinRequirementAccepted,
   setSecurePreCheckinRequirementAccepted,
 ] = useState(false);
+  const [roomCount, setRoomCount] = useState(1);
   const [selectedAmenityIds, setSelectedAmenityIds] = useState<string[]>([]);
   const [availabilityResult, setAvailabilityResult] = useState<StayAvailabilityResult | null>(null);
   const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
@@ -1961,10 +1965,12 @@ const stayLimitMessage = hasSelectedStay && nights < minimumNights
   : null;
 
 const validStay = hasSelectedStay && !stayLimitMessage;
+const roomCapacity = property?.doubleRoomCapacity;
+const requestedRooms = roomCapacity ? roomCount : undefined;
 const availabilityRequest = useMemo(() => {
   if (!propertyId || !validStay) return null;
-  return { propertyId, checkIn, checkOut, attempt: availabilityAttempt };
-}, [propertyId, validStay, checkIn, checkOut, availabilityAttempt]);
+  return { propertyId, checkIn, checkOut, roomCount: requestedRooms, attempt: availabilityAttempt };
+}, [propertyId, validStay, checkIn, checkOut, availabilityAttempt, requestedRooms]);
 
 // Match the specific request so a retry or A → B → A selection cannot
 // reopen the guest form with availability from an earlier selection.
@@ -1973,23 +1979,27 @@ const currentAvailability =
     ? availabilityResult.status
     : null;
 
+
+const roomGuests = adults + children;
+const validRoomCount = !roomCapacity || (roomCount <= roomGuests && roomGuests <= roomCount * 2);
 const quoteRequest = useMemo(() => {
-  if (!availabilityRequest || currentAvailability !== "available") return null;
+  if (!validRoomCount || !availabilityRequest || currentAvailability !== "available") return null;
   return {
     propertyId: availabilityRequest.propertyId,
     checkIn: availabilityRequest.checkIn,
     checkOut: availabilityRequest.checkOut,
     selectedAmenityIds,
+    rooms: roomCapacity ? { roomCount, guestCount: roomGuests } : undefined,
     attempt: quoteAttempt,
   };
-}, [availabilityRequest, currentAvailability, selectedAmenityIds, quoteAttempt]);
+}, [availabilityRequest, currentAvailability, selectedAmenityIds, quoteAttempt, validRoomCount, roomCapacity, roomCount, roomGuests]);
 
 const currentQuote = quoteRequest && quoteResult?.request === quoteRequest
   ? quoteResult
   : null;
 const pricing = currentQuote?.pricing ?? null;
 const canContinue = currentAvailability === "available" && Boolean(pricing);
-const quoteStatusMessage = stayLimitMessage ?? (
+const quoteStatusMessage = stayLimitMessage ?? (!validRoomCount ? (preferredLanguage === "es" ? "Selecciona entre uno y dos huéspedes por habitación." : "Select one to two guests per room.") :
   currentAvailability === "conflict" ? copy.stayBecameUnavailable :
   currentAvailability === "unavailable" ? copy.stayUnavailable :
   currentAvailability === "error" ? copy.availabilityError :
@@ -2241,7 +2251,7 @@ useEffect(() => {
       const response = await fetch(`${API_BASE}/api/public-booking/check-availability`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ propertyId, checkIn, checkOut }),
+        body: JSON.stringify({ propertyId, checkIn, checkOut, roomCount: request.roomCount }),
         signal: controller.signal,
       });
       const data = await response.json();
@@ -2271,7 +2281,7 @@ useEffect(() => {
       const res = await fetch(`${API_BASE}/api/public-booking/quote`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ propertyId, checkIn, checkOut, selectedAmenityIds }),
+        body: JSON.stringify({ propertyId, checkIn, checkOut, selectedAmenityIds, ...request.rooms }),
         signal: controller.signal,
       });
       const data = await res.json();
@@ -2382,6 +2392,7 @@ useEffect(() => {
         },
        body: JSON.stringify({
   propertyId: property.id,
+  ...(roomCapacity ? { roomCount } : {}),
   bookingCampaign: parseBookingCampaign(bookingSearch),
   expectedTotalAmountCents: pricing?.totalAmount != null ? Math.round(Number(pricing.totalAmount) * 100) : undefined,
   checkIn,
@@ -3606,6 +3617,13 @@ return (
                       </div>
                     </div>
 
+                    {roomCapacity && (
+                      <label>{preferredLanguage === "es" ? "Habitaciones dobles" : "Double rooms"}{" "}
+                        <select value={roomCount} onChange={event => setRoomCount(Number(event.target.value))}>
+                          {Array.from({ length: roomCapacity }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                        </select>
+                      </label>
+                    )}
                     <div id="pbe-stay-total" tabIndex={-1} style={{ scrollMarginTop: 110 }}>
                       {hasSelectedStay && (
                         <div className="pbe-price-summary" style={styles.priceBox}>

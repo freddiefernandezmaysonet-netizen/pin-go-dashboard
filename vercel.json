@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "lab/multiroom-checkout": false,
       "agent/channex-message-log-ux-20261025": false,
       "agent/fix-single-calendar-cancelled-reservations": false,
       "agent/property-arrival-unit-v1": false,
@@ -63,7 +64,7 @@
   "rewrites": [
     {
       "source": "/backend/:path*",
-      "destination": "https://api.pin-ngo.com/:path*"
+      "destination": "http://api-multiroom.railway.internal:8080/:path*"
     },
     {
       "source": "/home",
