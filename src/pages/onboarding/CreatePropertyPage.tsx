@@ -110,7 +110,7 @@ export default function CreatePropertyPage() {
 
   const es = navigator.language.toLowerCase().startsWith("es");
   const [independent, setIndependent] = useState(false);
-  const newCategory = () => ({ type: "", name: "", maxOccupants: "", labels: "" });
+  const newCategory = () => ({ type: "", name: "", maxOccupants: "", labels: "", nightlyRate: "" });
   const [categories, setCategories] = useState([newCategory()]);
   function editCategory(index: number, key: keyof ReturnType<typeof newCategory>, value: string) {
     setCategories(previous => previous.map((c, i) => i === index ? { ...c, [key]: value } : c));
@@ -411,6 +411,7 @@ export default function CreatePropertyPage() {
         const preset = roomTypes.find(option => option.id === c.type);
         return {
           baseType: c.type,
+          ...(c.nightlyRate ? { nightlyRate: Number(c.nightlyRate) } : {}),
           name: c.name.trim() || (preset ? (es ? preset.es : preset.en) : ""),
           maxOccupants: Number(c.maxOccupants),
           rooms: c.labels.split(",").map(label => label.trim()),
@@ -519,6 +520,11 @@ export default function CreatePropertyPage() {
                 : (es ? "Nombre comercial (opcional)" : "Display name (optional)") }
                 <input required={c.type === "CUSTOM"} maxLength={100} style={inputStyle} value={c.name} placeholder={es ? "Ej. Doble con balcón" : "E.g. Double with balcony"} onChange={e => editCategory(index, "name", e.target.value)} />
               </label>}
+              <label>{es ? "Tarifa fija por noche (USD, opcional)" : "Fixed nightly rate (USD, optional)"}
+                <input type="number" min="0.01" max="99999999.99" step="0.01" style={inputStyle}
+                  placeholder={es ? "Usar tarifa de la propiedad" : "Use property rate"}
+                  value={c.nightlyRate} onChange={e => editCategory(index, "nightlyRate", e.target.value)} />
+              </label>
               <label>{es ? "Huéspedes por habitación" : "Guests per room"}
                 <input required type="number" min="1" step="1" style={inputStyle} value={c.maxOccupants} onChange={e => editCategory(index, "maxOccupants", e.target.value)} />
               </label>

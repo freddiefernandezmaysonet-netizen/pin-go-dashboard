@@ -26,7 +26,7 @@ type PublicProperty = {
   doubleRoomCapacity?: number;
   roomCategoryName?: string;
   defaultRoomCategoryId?: string;
-  roomCategories?: Array<{categoryId: string; name: string; maxOccupants: number; capacity: number}>;
+  roomCategories?: Array<{categoryId: string; name: string; nightlyRate?: number | null; maxOccupants: number; capacity: number}>;
   pinAIEnabled?: boolean;
   id: string;
   organizationId: string;
@@ -3644,7 +3644,7 @@ return (
                             const categoryId = e.target.value;
                             setRoomParty(previous => previous.map((entry, i) => i === index ? {...entry, categoryId} : entry));
                           }}>
-                            {property.roomCategories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}
+                            {property.roomCategories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}{c.nightlyRate != null ? ` · ${formatMoney(c.nightlyRate)} / ${preferredLanguage === "es" ? "noche" : "night"}` : ""}</option>)}
                           </select>
                         </label>}
                         {(["adults", "children"] as const).map(key => <label key={key}>
