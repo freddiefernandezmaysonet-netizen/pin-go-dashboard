@@ -11,6 +11,7 @@ import { getVisibleReservationSourceLabel } from "../../lib/whiteLabel";
 import { useAuth } from "../../auth/AuthProvider";
 
 type PropertyRow = {
+  roomCategories?: Array<{ id: string; name: string; maxOccupants: number; rooms: Array<{id: string; label: string}> }>;
   id: string;
   name: string;
   locks: number;
@@ -1201,6 +1202,11 @@ function removeGuestExperienceDevice(deviceId: string) {
           <h1 style={{ fontSize: 30, fontWeight: 700, margin: 0 }}>{item.name}</h1>
           <p style={{ color: "#666", marginTop: 8 }}>Property operational overview.</p>
         </div>
+
+        {!!item.roomCategories?.length && <section>
+          <h2>{navigator.language.startsWith("es") ? "Habitaciones" : "Rooms"}</h2>
+          <ul>{item.roomCategories.map(c => <li key={c.id}><strong>{c.name}</strong> · {c.maxOccupants} {navigator.language.startsWith("es") ? "huéspedes por habitación" : "guests per room"} · {c.rooms.map(r => r.label).join(", ")}</li>)}</ul>
+        </section>}
 
         <div
           style={{

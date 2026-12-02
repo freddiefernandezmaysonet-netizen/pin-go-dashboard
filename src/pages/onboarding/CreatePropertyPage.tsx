@@ -107,6 +107,13 @@ export default function CreatePropertyPage() {
   const mapMarkerRef = useRef<any>(null);
   const timezoneLookupIdRef = useRef(0);
 
+  const es = navigator.language.toLowerCase().startsWith("es");
+  const [independent, setIndependent] = useState(false);
+  const newCategory = () => ({ name: "", maxOccupants: "2", labels: "" });
+  const [categories, setCategories] = useState([newCategory()]);
+  function editCategory(index: number, key: keyof ReturnType<typeof newCategory>, value: string) {
+    setCategories(previous => previous.map((c, i) => i === index ? { ...c, [key]: value } : c));
+  }
   const [name, setName] = useState("");
   const [address1, setAddress1] = useState("");
   const [complexName, setComplexName] = useState("");
@@ -393,7 +400,18 @@ export default function CreatePropertyPage() {
         );
       }
 
-      await createProperty({
+      const roomCategories = categories.map(c => ({ name: c.name.trim(), maxOccupants: Number(c.maxOccupants),
+        rooms: c.labels.split(",").map(label => label.trim()) }));
+      if (independent) {
+        const labels = roomCategories.flatMap(c => c.rooms.map(label => label.toLowerCase()));
+        const names = roomCategories.map(c => c.name.toLowerCase());
+        if (labels.includes("") || new Set(labels).size !== labels.length || new Set(names).size !== names.length) {
+          throw Error(es ? "Revisa los nombres de las categorías y habitaciones. Cada nombre debe ser único." :
+            "Check the category names and room labels. Each name must be unique.");
+        }
+      }
+      const created = await createProperty({
+        ...(independent ? { roomCategories } : {}),
         name,
         address1,
         complexName,
@@ -409,7 +427,7 @@ export default function CreatePropertyPage() {
         longitude: lng,
       });
 
-      navigate("/integrations/ttlock");
+      navigate(independent ? `/properties/${created.property.id}` : "/integrations/ttlock");
     } catch (e: any) {
       setError(String(e?.message ?? e));
     } finally {
@@ -463,6 +481,29 @@ export default function CreatePropertyPage() {
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: "grid", gap: 14 }}>
+          <label style={labelStyle}>
+            {es ? "¿Cómo se reserva el alojamiento?" : "How is the accommodation booked?"}
+            <select style={inputStyle} value={independent ? "rooms" : "whole"} onChange={e => setIndependent(e.target.value === "rooms")}>
+              <option value="whole">{es ? "Alojamiento completo" : "Entire property"}</option>
+              <option value="rooms">{es ? "Habitaciones independientes" : "Independently bookable rooms"}</option>
+            </select>
+          </label>
+          {independent && <>
+            {categories.map((c, index) => <fieldset key={index} style={{ display: "grid", gap: 10, border: "1px solid #cbd5e1", borderRadius: 10 }}>
+              <legend>{es ? "Categoría de habitación" : "Room category"}</legend>
+              <label>{es ? "Nombre de la categoría" : "Category name"}
+                <input required maxLength={100} style={inputStyle} value={c.name} placeholder={es ? "Doble" : "Double"} onChange={e => editCategory(index, "name", e.target.value)} />
+              </label>
+              <label>{es ? "Huéspedes por habitación" : "Guests per room"}
+                <input required type="number" min="1" step="1" style={inputStyle} value={c.maxOccupants} onChange={e => editCategory(index, "maxOccupants", e.target.value)} />
+              </label>
+              <label>{es ? "Habitaciones de esta categoría, separadas por comas" : "Room labels in this category, separated by commas"}
+                <input required style={inputStyle} placeholder="101, 102" value={c.labels} onChange={e => editCategory(index, "labels", e.target.value)} />
+              </label>
+              {categories.length > 1 && <button type="button" onClick={() => setCategories(categories.filter((_, i) => i !== index))}>{es ? "Quitar categoría" : "Remove category"}</button>}
+            </fieldset>)}
+            <button type="button" onClick={() => setCategories([...categories, newCategory()])}>{es ? "Añadir categoría" : "Add category"}</button>
+          </>}
           <div>
             <label style={labelStyle}>Property name</label>
             <input

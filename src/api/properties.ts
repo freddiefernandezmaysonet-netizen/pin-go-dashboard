@@ -14,6 +14,7 @@ export type PropertiesResp = {
 };
 
 export type CreatePropertyInput = {
+  roomCategories?: Array<{ name: string; maxOccupants: number; rooms: string[] }>;
   name: string;
   address1?: string;
   complexName?: string;
