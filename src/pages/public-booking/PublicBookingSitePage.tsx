@@ -13,6 +13,7 @@ type PublicProperty = {
   publicDescription?: string | null;
   publicDescriptionEs?: string | null;
   publicPhotos?: unknown;
+  startingNightlyRate?: number | null;
   baseNightlyRate?: string | number | null;
   cleaningFee?: string | number | null;
   maxGuests?: number | null;
@@ -307,7 +308,7 @@ export default function PublicBookingSitePage() {
                   {organization.properties.map((property) => {
                     const photoUrl = getPhotoUrl(property.publicPhotos);
                     const photoFailed = failedPhotoIds.includes(property.id);
-                    const nightlyRate = formatMoney(property.baseNightlyRate);
+                    const nightlyRate = formatMoney(property.startingNightlyRate ?? property.baseNightlyRate);
                     const location = [property.city, property.region, property.country]
                       .filter(Boolean)
                       .join(", ");
