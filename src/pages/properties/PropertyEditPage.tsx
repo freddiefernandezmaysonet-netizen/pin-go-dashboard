@@ -193,7 +193,10 @@ type PropertyHolidayPricingItem = {
   source: string;
 };
 
+type CategoryRate = { id: string; name: string; nightlyRate: string | number | null };
+
 type PropertyItem = {
+  roomCategories?: CategoryRate[];
   id: string;
   name: string;
   address1?: string | null;
@@ -345,6 +348,9 @@ export function PropertyEditPage() {
     percentage: "",
   });
 
+ const [categories, setCategories] = useState<CategoryRate[]>([]);
+ const [categoryRates, setCategoryRates] = useState<Record<string, string>>({});
+ const spanish = navigator.language.startsWith("es");
  const [form, setForm] = useState({
     name: "",
     address1: "",
@@ -588,6 +594,9 @@ export function PropertyEditPage() {
       .then((data) => {
         const p: PropertyItem = data.item;
 
+        const rooms = p.roomCategories ?? [];
+        setCategories(rooms);
+        setCategoryRates(Object.fromEntries(rooms.map(room => [room.id, String(room.nightlyRate ?? "")])));
         setOrganizationSlug(p.organization?.slug ?? "");
         setAmenities((p.amenities ?? []).filter((a) => a.isActive !== false));
         setTaxes((p.taxes ?? []).filter((t) => t.isActive !== false));
@@ -785,6 +794,13 @@ cleaningFee:
         throw new Error("Longitude must be a valid number");
       }
 
+      const roomCategoryRates = categories.flatMap(category => {
+        const value = categoryRates[category.id]?.trim();
+        const nightlyRate = value ? Number(value) : null;
+        const previousRate = category.nightlyRate == null ? null : Number(category.nightlyRate);
+        return nightlyRate === previousRate ? [] : [{ id: category.id, nightlyRate, previousRate }];
+      });
+
       const res = await fetch(`${API_BASE}/api/dashboard/properties/${id}`, {
         method: "PATCH",
         credentials: "include",
@@ -792,6 +808,7 @@ cleaningFee:
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          ...(roomCategoryRates.length ? { roomCategoryRates } : {}),
           name: form.name,
           address1: form.address1,
           complexName: form.complexName,
@@ -2594,6 +2611,19 @@ pricing: <>
     />
   </div>
 
+  {categories.map(category => (
+    <label key={category.id} style={{ display: "grid", gap: 6 }}>
+      <span style={labelStyle}>{category.name} · {spanish ? "Tarifa por noche" : "Nightly Rate"}</span>
+      <input type="number" min="0.01" max="99999999.99" step="0.01" style={inputStyle}
+        value={categoryRates[category.id] ?? ""}
+        placeholder={spanish ? "Tarifa de la propiedad" : "Property nightly rate"}
+        onChange={event => {
+          const value = event.target.value;
+          setCategoryRates(current => ({ ...current, [category.id]: value }));
+        }}
+      />
+    </label>
+  ))}
   <div style={{ display: "grid", gap: 6 }}>
     <div style={labelStyle}>Minimum Nightly Rate</div>
     <input
