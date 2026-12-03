@@ -1983,6 +1983,13 @@ const requestedRooms = roomCapacity ? roomCount : undefined;
 const roomChoices = useMemo(() => roomParty.map(room => ({
   ...room, categoryId: room.categoryId || property?.defaultRoomCategoryId,
 })), [roomParty, property?.defaultRoomCategoryId]);
+const selectedCategoryIds = requestedRooms ? roomChoices.map(room => room.categoryId).join(",") : "";
+const selectedRates = requestedRooms ? roomChoices.map(room =>
+  property?.roomCategories?.find(category => category.categoryId === room.categoryId)?.nightlyRate ?? property?.baseNightlyRate
+) : [];
+const displayNightlyRate = selectedRates.length
+  ? (selectedRates.every(rate => rate != null) ? selectedRates.reduce<number>((sum, rate) => sum + Number(rate), 0) : null)
+  : property?.baseNightlyRate;
 function roomCapacityFor(id?: string) {
   return property?.roomCategories?.find(category => category.categoryId === id)?.maxOccupants ?? 2;
 }
@@ -2177,6 +2184,7 @@ useEffect(() => {
           propertyId: property.id,
           from,
           to,
+          categoryIds: selectedCategoryIds ? selectedCategoryIds.split(",") : undefined,
         }),
       });
 
@@ -2215,7 +2223,7 @@ useEffect(() => {
   return () => {
     active = false;
   };
-}, [property?.id, calendarMonth]);
+}, [property?.id, calendarMonth, selectedCategoryIds]);
 
 const refreshBlockedDates = useCallback(async () => {
   if (!property?.id) {
@@ -3437,9 +3445,9 @@ return (
                       <div>
                         <div style={styles.bookingPrice}>
   <div style={styles.bookingPricePrefix}>
-  {copy.startingAt}
+  {requestedRooms && requestedRooms > 1 ? (preferredLanguage === "es" ? `${requestedRooms} habitaciones` : `${requestedRooms} rooms`) : copy.startingAt}
 </div>
-  {formatNightlyDisplayMoney(property.baseNightlyRate)}
+  {formatNightlyDisplayMoney(displayNightlyRate)}
 
  <span style={styles.bookingPriceUnit}>
   {copy.perNight}
