@@ -2594,6 +2594,28 @@ ai: <>
 {id ? <PinAISettingsCard propertyId={id} /> : null}
 </>,
 pricing: <>
+{(categories.length > 0 || window.location.hash === "#room-rates") && (
+  <section className="property-edit-card" aria-labelledby="room-rate-heading">
+    <h3 id="room-rate-heading">{spanish ? "Tarifas por categoría" : "Room category rates"}</h3>
+    {categories.length === 0 && <p role="status">{spanish ? "Esta propiedad no devolvió categorías de habitación." : "No room categories were returned for this property."}</p>}
+    <div style={responsiveGridStyle}>
+  {categories.map(category => (
+    <label key={category.id} style={{ display: "grid", gap: 6 }}>
+      <span style={labelStyle}>{category.name} · {spanish ? "Tarifa por noche" : "Nightly Rate"}</span>
+      <input type="number" min="0.01" max="99999999.99" step="0.01" style={inputStyle}
+        value={categoryRates[category.id] ?? ""}
+        placeholder={spanish ? "Tarifa de la propiedad" : "Property nightly rate"}
+        onChange={event => {
+          const value = event.target.value;
+          setCategoryRates(current => ({ ...current, [category.id]: value }));
+        }}
+      />
+    </label>
+  ))}
+
+    </div>
+  </section>
+)}
 {id ? <DirectBookingDiscountsCard propertyId={id} /> : null}
 <div className="property-edit-card"><div style={responsiveGridStyle}>
   <div style={{ display: "grid", gap: 6 }}>
@@ -2611,19 +2633,6 @@ pricing: <>
     />
   </div>
 
-  {categories.map(category => (
-    <label key={category.id} style={{ display: "grid", gap: 6 }}>
-      <span style={labelStyle}>{category.name} · {spanish ? "Tarifa por noche" : "Nightly Rate"}</span>
-      <input type="number" min="0.01" max="99999999.99" step="0.01" style={inputStyle}
-        value={categoryRates[category.id] ?? ""}
-        placeholder={spanish ? "Tarifa de la propiedad" : "Property nightly rate"}
-        onChange={event => {
-          const value = event.target.value;
-          setCategoryRates(current => ({ ...current, [category.id]: value }));
-        }}
-      />
-    </label>
-  ))}
   <div style={{ display: "grid", gap: 6 }}>
     <div style={labelStyle}>Minimum Nightly Rate</div>
     <input
