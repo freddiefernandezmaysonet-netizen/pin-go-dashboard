@@ -13,7 +13,7 @@ export const PROPERTY_EDIT_TABS = [
 export type PropertyEditTabId = typeof PROPERTY_EDIT_TABS[number]["id"];
 
 export function PropertyEditTabs({ panels }: { panels: Record<PropertyEditTabId, ReactNode> }) {
-  const [active, setActive] = useState<PropertyEditTabId>("general");
+  const [active, setActive] = useState<PropertyEditTabId>(() => window.location.hash === "#room-rates" ? "pricing" : "general");
   const showingValidation = useRef(false);
   const validationPending = useRef(false);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
