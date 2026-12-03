@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
+ARG VITE_STRIPE_PUBLISHABLE_KEY
 RUN npm run build
 
 FROM caddy:2-alpine
