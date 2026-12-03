@@ -1225,6 +1225,7 @@ function removeGuestExperienceDevice(deviceId: string) {
 
         {!!item.roomCategories?.length && <section>
           <h2>{navigator.language.startsWith("es") ? "Habitaciones" : "Rooms"}</h2>
+          <Link to={`/properties/${id}/edit#room-rates`}>{spanish ? "Editar tarifas por categoría" : "Edit room category rates"}</Link>
           <ul>{item.roomCategories.map(c => {
             const preset = roomTypes.find(option => option.id === c.baseType);
             const typeLabel = navigator.language.startsWith("es") ? preset?.es : preset?.en;
