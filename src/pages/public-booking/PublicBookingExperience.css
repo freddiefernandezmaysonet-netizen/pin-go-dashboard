@@ -1269,3 +1269,16 @@
 .pbe-category-option input[type="radio"] { width: 1rem; height: 1rem; flex: none; accent-color: var(--pbe-forest); }
 .pbe-category-copy { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
 .pbe-category-copy span { color: var(--pbe-muted); font-size: .875rem; }
+
+.pbe-hotel-catalog { display: grid; gap: 1rem; margin: 2rem 0; scroll-margin-top: 1rem; }
+.pbe-hotel-catalog h2, .pbe-hotel-room h3 { color: var(--pbe-ink); margin: 0; }
+.pbe-hotel-room { display: grid; border: 1px solid var(--pbe-line); border-radius: 14px; overflow: hidden; background: var(--pbe-paper); }
+.pbe-hotel-room > img { width: 100%; height: auto; aspect-ratio: 16/10; object-fit: cover; }
+.pbe-hotel-room > div { padding: 1rem; display: grid; gap: .65rem; align-content: start; overflow-wrap: anywhere; }
+.pbe-hotel-room p { color: var(--pbe-muted); margin: 0; white-space: pre-line; }
+.pbe-hotel-room button { min-height: 44px; border: 0; border-radius: 8px; padding: .6rem 1rem; font: inherit; font-weight: 700; color: white; background: var(--pbe-forest); cursor: pointer; }
+.pbe-hotel-room button:disabled { background: #e5e8e4; color: #47524d; cursor: default; }
+@media (min-width: 700px) {
+  .pbe-hotel-room:has(> img) { grid-template-columns: minmax(0, 44%) 1fr; }
+  .pbe-hotel-room > img { height: 100%; }
+}
