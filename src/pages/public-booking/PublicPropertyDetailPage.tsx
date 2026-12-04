@@ -1750,6 +1750,8 @@ export default function PublicPropertyDetailPage() {
     }));
   });
   const roomCount = roomParty.length;
+  const [editingRoom, setEditingRoom] = useState(0);
+  const catalogRoom = Math.min(editingRoom, roomCount - 1);
   const [selectedAmenityIds, setSelectedAmenityIds] = useState<string[]>([]);
   const [availabilityResult, setAvailabilityResult] = useState<StayAvailabilityResult | null>(null);
   const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
@@ -1998,6 +2000,7 @@ const selectedRates = requestedRooms ? roomChoices.map(room =>
 const displayNightlyRate = selectedRates.length
   ? (selectedRates.every(rate => rate != null) ? selectedRates.reduce<number>((sum, rate) => sum + Number(rate), 0) : null)
   : property?.baseNightlyRate;
+const maxRoomOccupancy = property?.roomCategories?.length ? Math.max(...property.roomCategories.map(category => category.maxOccupants)) : 2;
 function roomCapacityFor(id?: string) {
   return property?.roomCategories?.find(category => category.categoryId === id)?.maxOccupants ?? 2;
 }
@@ -2015,17 +2018,23 @@ const currentAvailability =
 
 
 // Query each distinct room combination once, even when several lines share a category.
+const hotelCatalog = Boolean(roomCapacity && property?.roomCategories?.length);
+const es = preferredLanguage === "es";
+const allRoomsChosen = !hotelCatalog || roomParty.every(room =>
+  property?.roomCategories?.some(category => category.categoryId === room.categoryId));
+const otherCategories = roomParty.filter((_, index) => index !== catalogRoom)
+  .map(room => room.categoryId).filter(Boolean);
 const optionRequests = useMemo(() => {
   const options = new Map<string, string[]>();
-  const ids = availabilityRequest?.categoryIds;
-  if (ids && property?.roomCategories) {
-    ids.forEach((_, i) => property.roomCategories!.forEach(category => {
-      const choice = ids.map((id, j) => j === i ? category.categoryId : id).sort();
+  if (availabilityRequest && property?.roomCategories) {
+    const others = roomParty.filter((_, i) => i !== catalogRoom).map(room => room.categoryId).filter(Boolean);
+    for (const category of property.roomCategories) {
+      const choice = [...others, category.categoryId].sort();
       options.set(JSON.stringify(choice), choice);
-    }));
+    }
   }
   return options;
-}, [availabilityRequest, property?.roomCategories]);
+}, [availabilityRequest, property?.roomCategories, roomParty, catalogRoom]);
 const [optionResult, setOptionResult] = useState<{requests: typeof optionRequests; values: Map<string, boolean | null>} | null>(null);
 useEffect(() => {
   if (!availabilityRequest || !optionRequests.size) return;
@@ -2054,7 +2063,7 @@ useEffect(() => {
 const roomGuests = adults + children;
 const validRoomCount = !roomCapacity || (roomCount <= roomCapacity && adults >= 1 && roomChoices.every(r => r.adults + r.children >= 1 && r.adults + r.children <= roomCapacityFor(r.categoryId)) && (!property?.maxGuests || roomGuests <= property.maxGuests));
 const quoteRequest = useMemo(() => {
-  if (!validRoomCount || !availabilityRequest || currentAvailability !== "available") return null;
+  if (!allRoomsChosen || !validRoomCount || !availabilityRequest || currentAvailability !== "available") return null;
   return {
     propertyId: availabilityRequest.propertyId,
     checkIn: availabilityRequest.checkIn,
@@ -2063,14 +2072,14 @@ const quoteRequest = useMemo(() => {
     rooms: roomCapacity ? { roomCount, guestCount: roomGuests, roomGuests: roomChoices } : undefined,
     attempt: quoteAttempt,
   };
-}, [availabilityRequest, currentAvailability, selectedAmenityIds, quoteAttempt, validRoomCount, roomCapacity, roomCount, roomGuests, roomChoices]);
+}, [allRoomsChosen, availabilityRequest, currentAvailability, selectedAmenityIds, quoteAttempt, validRoomCount, roomCapacity, roomCount, roomGuests, roomChoices]);
 
 const currentQuote = quoteRequest && quoteResult?.request === quoteRequest
   ? quoteResult
   : null;
 const pricing = currentQuote?.pricing ?? null;
 const canContinue = currentAvailability === "available" && Boolean(pricing);
-const quoteStatusMessage = stayLimitMessage ?? (!validRoomCount ? (preferredLanguage === "es" ? "Revisa la ocupación de las habitaciones y el total de huéspedes." : "Check the occupancy of each room and the total guest count.") :
+const quoteStatusMessage = stayLimitMessage ?? (!allRoomsChosen ? (es ? "Elige el tipo de habitación para cada habitación solicitada." : "Choose a room type for each requested room.") : !validRoomCount ? (preferredLanguage === "es" ? "Revisa la ocupación de las habitaciones y el total de huéspedes." : "Check the occupancy of each room and the total guest count.") :
   currentAvailability === "conflict" ? copy.stayBecameUnavailable :
   currentAvailability === "unavailable" ? copy.stayUnavailable :
   currentAvailability === "error" ? copy.availabilityError :
@@ -2567,6 +2576,7 @@ const showReservationBar = !loading && !pageError && !!property && selectedPhoto
     const target = document.getElementById(
       editDates || !hasSelectedStay
         ? "pbe-stay-calendar"
+        : hotelCatalog && !allRoomsChosen ? "pbe-room-catalog"
         : checkoutStarted && currentAvailability === "available"
         ? "pbe-guest-details"
         : "pbe-stay-total"
@@ -3490,7 +3500,7 @@ return (
                   </div>
 
                   <form className="pbe-legacy-booking pbe-reservation-flow" onSubmit={handleReserve} style={styles.bookingCard}>
-                    <div style={styles.bookingHeader}>
+                    {(!hotelCatalog || allRoomsChosen) && <div style={styles.bookingHeader}>
                       <div>
                         <div style={styles.bookingPrice}>
   <div style={styles.bookingPricePrefix}>
@@ -3511,7 +3521,7 @@ return (
                       <div style={styles.bookingBadge}>
                         {copy.direct}
                       </div>
-                    </div>
+                    </div>}
 
                   <div id="pbe-stay-calendar" tabIndex={-1} className="pbe-legacy-calendar pbe-calendar-stage" style={styles.calendarBox}>
   <div className="pbe-date-summary" style={styles.calendarHeader}>
@@ -3696,49 +3706,26 @@ return (
                     {roomCapacity && <div className="pbe-room-list">
                       {roomChoices.map((room, index) => <fieldset key={index}>
                         <legend>{preferredLanguage === "es" ? "Habitación" : "Room"} {index + 1}</legend>
-                        {!!property.roomCategories?.length && <fieldset className="pbe-category-options">
-                          <legend>{preferredLanguage === "es" ? "Tipo de habitación" : "Room type"}</legend>
-                          {property.roomCategories.map(category => {
-                            const rate = category.nightlyRate ?? property.baseNightlyRate;
-                            const selected = room.categoryId === category.categoryId;
-                            const key = JSON.stringify(roomChoices.map((choice, i) => i === index ? category.categoryId : choice.categoryId).sort());
-                            const available = selected && currentAvailability === "available" ? true
-                              : optionResult?.requests === optionRequests ? optionResult.values.get(key) : undefined;
-                            const es = preferredLanguage === "es";
-                            return <label className="pbe-category-option" data-selected={selected} key={category.categoryId}>
-                              <input type="radio" name={`room-category-${index}`} checked={selected} disabled={!!availabilityRequest && available !== true}
-                                onChange={() => setRoomParty(previous => previous.map((entry, i) =>
-                                  i === index ? { ...entry, categoryId: category.categoryId } : entry))} />
-                              <span className="pbe-category-copy">
-                                {category.photoUrl && <img src={category.photoUrl} alt={category.name} loading="lazy" style={{width:"100%",aspectRatio:"4/3",objectFit:"cover",borderRadius:8}} />}
-                                <strong>{category.name}</strong>
-                                {category.description && <span style={{whiteSpace:"pre-line"}}>{category.description}</span>}
-                                {availabilityRequest && <small>{available === true ? (es ? "Disponible" : "Available") :
-                                  available === false ? (es ? "Sin disponibilidad para esta selección" : "Unavailable for this selection") :
-                                  available === null ? (es ? "Disponibilidad sin confirmar" : "Availability unconfirmed") :
-                                  (es ? "Consultando disponibilidad…" : "Checking availability…")}</small>}
-                                <span>{preferredLanguage === "es"
-                                  ? `Capacidad máxima: ${category.maxOccupants}`
-                                  : `Maximum occupancy: ${category.maxOccupants}`}</span>
-                                {rate != null && <span>{formatMoney(rate)} / {preferredLanguage === "es" ? "noche" : "night"}</span>}
-                              </span>
-                            </label>;
-                          })}
-                        </fieldset>}
-                        {optionResult?.requests === optionRequests && Array.from(optionResult.values.values()).includes(null) && <button type="button" onClick={retryAvailability}>{copy.retryAvailability}</button>}
                         {(["adults", "children"] as const).map(key => <label key={key}>
                           {copy[key]}
                           <select value={room[key]} onChange={e => {
                             const value = Number(e.target.value);
-                            setRoomParty(previous => previous.map((entry, i) => i === index ? { ...entry, [key]: value } : entry));
+                            setRoomParty(previous => previous.map((entry, i) => i === index ? { ...entry, [key]: value,
+                              categoryId: value + entry[key === "adults" ? "children" : "adults"] > roomCapacityFor(entry.categoryId) ? "" : entry.categoryId } : entry));
+                            setEditingRoom(index);
+                            setCheckoutStarted(false);
                           }}>
-                            {Array.from({length: Math.max(room[key], Math.min(roomCapacityFor(room.categoryId), property.maxGuests ?? 99)) + 1}, (_, n) => n).map(value => <option key={value} value={value}
-                              disabled={value + room[key === "adults" ? "children" : "adults"] > roomCapacityFor(room.categoryId) ||
+                            {Array.from({length: Math.max(room[key], Math.min(maxRoomOccupancy, property.maxGuests ?? 99)) + 1}, (_, n) => n).map(value => <option key={value} value={value}
+                              disabled={value + room[key === "adults" ? "children" : "adults"] > maxRoomOccupancy ||
                                 (!!property.maxGuests && value > room[key] && roomGuests - room[key] + value > property.maxGuests)}>
                               {value}
                             </option>)}
                           </select>
                         </label>)}
+                        {hotelCatalog && <button type="button" className="pbe-outline-action" onClick={() => {
+                          setEditingRoom(index);
+                          document.getElementById("pbe-room-catalog")?.scrollIntoView({block:"start"});
+                        }}>{property.roomCategories?.find(category => category.categoryId === roomParty[index].categoryId)?.name ?? (es ? "Elegir habitación" : "Choose room")}</button>}
                         {roomCount > 1 && <button type="button" className="pbe-outline-action" onClick={() =>
                           setRoomParty(previous => previous.filter((_, i) => i !== index))}>
                           {preferredLanguage === "es" ? "Quitar habitación" : "Remove room"}
@@ -3746,10 +3733,45 @@ return (
                       </fieldset>)}
                       <button type="button" className="pbe-outline-action"
                         disabled={roomCount >= roomCapacity || (!!property.maxGuests && roomGuests >= property.maxGuests)}
-                        onClick={() => setRoomParty(previous => [...previous, { categoryId: "", adults: 1, children: 0 }])}>
+                        onClick={() => {setEditingRoom(roomCount); setCheckoutStarted(false); setRoomParty(previous => [...previous, { categoryId: "", adults: 1, children: 0 }]);}}>
                         {preferredLanguage === "es" ? "+ Añadir habitación" : "+ Add room"}
                       </button>
                     </div>}
+                    {hotelCatalog && <section className="pbe-hotel-catalog" id="pbe-room-catalog" tabIndex={-1}>
+                      <h2>{validStay ? (es ? "Habitaciones para tus fechas" : "Rooms for your dates") : (es ? "Nuestras habitaciones" : "Our rooms")}</h2>
+                      {roomCount > 1 && <p aria-live="polite">{es ? "Eligiendo habitación" : "Choosing room"} {catalogRoom + 1} / {roomCount}</p>}
+                      {property.roomCategories?.map(category => {
+                        const key = JSON.stringify([...otherCategories, category.categoryId].sort());
+                        const available = optionResult?.requests === optionRequests ? optionResult.values.get(key) : undefined;
+                        const party = roomParty[catalogRoom];
+                        const fits = party.adults + party.children > 0 && party.adults + party.children <= category.maxOccupants;
+                        const selected = party.categoryId === category.categoryId;
+                        const rate = category.nightlyRate ?? property.baseNightlyRate;
+                        return <article className="pbe-hotel-room" key={category.categoryId}>
+                          {category.photoUrl && <img src={category.photoUrl} alt={category.name} loading="lazy" />}
+                          <div><h3>{category.name}</h3>
+                            {category.description && <p>{category.description}</p>}
+                            <p>{es ? "Capacidad máxima" : "Maximum guests"} · {category.maxOccupants}</p>
+                            {rate != null && <strong>{formatMoney(rate)} / {es ? "noche" : "night"}</strong>}
+                            <button type="button" disabled={validStay && (!fits || available !== true)} aria-pressed={selected && available === true} onClick={() => {
+                              if (!validStay) { goToReservation(true); return; }
+                              if (!fits || available !== true) return;
+                              setRoomParty(previous => previous.map((entry,i) => i === catalogRoom ? {...entry, categoryId:category.categoryId} : entry));
+                              setCheckoutStarted(false);
+                              const next = roomParty.findIndex((entry,i) => i !== catalogRoom && !entry.categoryId);
+                              if (next >= 0) setEditingRoom(next);
+                              else document.getElementById("pbe-stay-total")?.scrollIntoView({block:"center"});
+                            }}>{!validStay ? (es ? "Elegir fechas" : "Select dates") :
+                              !fits ? (es ? "Revisar número de huéspedes" : "Check guest count") :
+                              available === false ? (es ? "Agotada para esta selección" : "Sold out for this selection") :
+                              available === null ? (es ? "Disponibilidad sin confirmar" : "Availability unconfirmed") :
+                              available === undefined ? (es ? "Consultando…" : "Checking…") :
+                              selected ? (es ? "Seleccionada" : "Selected") : (es ? "Elegir esta habitación" : "Choose this room")}</button>
+                          </div>
+                        </article>;
+                      })}
+                      {optionResult?.requests === optionRequests && Array.from(optionResult.values.values()).includes(null) && <button type="button" onClick={retryAvailability}>{copy.retryAvailability}</button>}
+                    </section>}
                     <div id="pbe-stay-total" tabIndex={-1} style={{ scrollMarginTop: 110 }}>
                       {hasSelectedStay && (
                         <div className="pbe-price-summary" style={styles.priceBox}>
@@ -4566,7 +4588,7 @@ property.propertyProtection.maxDamageLiabilityAmount !== null ? (
               </button>
             </div>
             <button type="button" className="pbe-reservation-bar-action" onClick={() => goToReservation()} disabled={submitting}>
-              {submitting ? copy.preparingCheckout : hasSelectedStay
+              {submitting ? copy.preparingCheckout : hotelCatalog && hasSelectedStay && !allRoomsChosen ? (es ? "Ver habitaciones" : "View rooms") : hasSelectedStay
                 ? preferredLanguage === "es" ? "Reservar" : "Book now"
                 : preferredLanguage === "es" ? "Elegir fechas" : "Select dates"}
             </button>
