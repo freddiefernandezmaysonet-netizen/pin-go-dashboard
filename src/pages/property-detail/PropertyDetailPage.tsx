@@ -151,6 +151,25 @@ type PropertyDeviceView = {
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:3000";
 
+async function loadActivePropertyStays(propertyId: string): Promise<ReservationRow[]> {
+  const query = new URLSearchParams({
+    propertyId, status: "ACTIVE", from: new Date().toISOString(), sort: "checkIn_asc", pageSize: "100",
+  });
+  const stays = new Map<string, ReservationRow>();
+  let page = 1;
+  while (true) {
+    query.set("page", String(page));
+    const response = await fetch(`${API_BASE}/api/dashboard/reservations?${query}`, { credentials: "include" });
+    if (!response.ok) throw new Error(`Reservations ${response.status}`);
+    const result: ReservationsResp = await response.json();
+    for (const stay of result.items) stays.set(stay.id, stay);
+    if (!result.items.length || page * result.pageSize >= result.total) break;
+    page++;
+  }
+  return Array.from(stays.values());
+}
+
+
 function Stat({ title, value }: { title: string; value: string | number }) {
   return (
     <div
@@ -742,12 +761,7 @@ export function PropertyDetailPage() {
           if (!res.ok) throw new Error(`Locks ${res.status}`);
           return res.json() as Promise<LocksResp>;
         }),
-        fetch(`${API_BASE}/api/dashboard/reservations?page=1&pageSize=50&propertyId=${id}`, {
-          credentials: "include",
-        }).then(async (res) => {
-          if (!res.ok) throw new Error(`Reservations ${res.status}`);
-          return res.json() as Promise<ReservationsResp>;
-        }),
+        loadActivePropertyStays(id),
         fetch(`${API_BASE}/api/dashboard/access?propertyId=${id}`, {
           credentials: "include",
         }).then(async (res) => {
@@ -759,7 +773,7 @@ export function PropertyDetailPage() {
       const found = (propsData.items ?? []).find((x) => x.id === id) ?? null;
       setItem(found);
       setLocks(locksData.items ?? []);
-      setReservations(reservationsData.items ?? []);
+      setReservations(reservationsData);
       setAccess(accessData);
 
       const [autoResp, tuyaResp] = await Promise.all([
