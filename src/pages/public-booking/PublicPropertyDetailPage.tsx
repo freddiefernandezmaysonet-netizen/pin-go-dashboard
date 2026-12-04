@@ -1,5 +1,5 @@
 import { parseBookingCampaign } from "./bookingCampaign";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { DayPicker, type DateRange } from "react-day-picker";
 import { addDays, format } from "date-fns";
 import { enUS, es } from "date-fns/locale";
@@ -1686,6 +1686,14 @@ function buildSecurePreCheckinDisclosureText(
   );
 }
 
+function PropertyBookingLayout({ roomsFirst, details, children }: {
+  roomsFirst: boolean;
+  details: ReactNode;
+  children: ReactNode;
+}) {
+  return <>{roomsFirst && children}{details}{!roomsFirst && children}</>;
+}
+
 export default function PublicPropertyDetailPage() {
   const { organizationSlug, propertySlug } = useParams();
   const { search: bookingSearch } = useLocation();
@@ -2768,6 +2776,7 @@ return (
       {/* aquí va el form bookingCard movido */}
     </div>
 
+                <PropertyBookingLayout roomsFirst={Boolean(roomCapacity)} details={<>
                 <section className="pbe-section pbe-story" aria-labelledby="pbe-story-title">
                   <div className="pbe-story-copy">
                     <p className="pbe-kicker">
@@ -3204,11 +3213,14 @@ return (
 
                 <GuestStayGuide language={preferredLanguage} enabled={property.pinAIEnabled === true} />
 
+                </>}>
                 <section className="pbe-section pbe-booking-section" aria-labelledby="pbe-booking-title">
                   <div className="pbe-booking-intro">
                     <p className="pbe-kicker">{preferredLanguage === "es" ? "TU ESTADÍA" : "YOUR STAY"}</p>
                     <h2 id="pbe-booking-title">
-                      {preferredLanguage === "es" ? "Elige cuándo quieres escapar." : "Choose when you want to get away."}
+                      {roomCapacity
+                        ? (preferredLanguage === "es" ? "Fechas y habitaciones" : "Dates and rooms")
+                        : (preferredLanguage === "es" ? "Elige cuándo quieres escapar." : "Choose when you want to get away.")}
                     </h2>
                     <p className="pbe-lead">
                       {preferredLanguage === "es"
@@ -4360,6 +4372,7 @@ property.propertyProtection.maxDamageLiabilityAmount !== null ? (
                   </form>
                   </div>
                 </section>
+                </PropertyBookingLayout>
               </div>
             </section>
 
