@@ -1160,6 +1160,14 @@ function removeGuestExperienceDevice(deviceId: string) {
     [reservations]
   );
 
+  const hasRooms = Boolean(item?.roomCategories?.length);
+  const visibleReservations = hasRooms
+    ? reservations.filter(r => r.operationalStatus === "IN_HOUSE" || r.operationalStatus === "UPCOMING")
+    : upcomingReservations;
+  const reservationsTitle = hasRooms
+    ? (spanish ? "Estadías en curso y próximas" : "Current and upcoming stays")
+    : "Upcoming Reservations";
+
   const activeGuestPasscodes = useMemo(
     () =>
       (access?.guestPasscodes ?? []).filter(
@@ -1266,7 +1274,7 @@ function removeGuestExperienceDevice(deviceId: string) {
           <TabButton
             active={tab === "reservations"}
             onClick={() => setTab("reservations")}
-            label={`Reservations (${upcomingReservations.length})`}
+            label={`${spanish ? "Reservas" : "Reservations"} (${visibleReservations.length})`}
           />
           <TabButton active={tab === "access"} onClick={() => setTab("access")} label={`Access (${accessCount})`} />
         </div>
@@ -1728,12 +1736,12 @@ function removeGuestExperienceDevice(deviceId: string) {
         )}
 
         {tab === "reservations" && (
-          <SectionCard title={`Upcoming Reservations (${upcomingReservations.length})`}>
-            {upcomingReservations.length === 0 ? (
-              <div style={{ color: "#666" }}>No upcoming reservations found.</div>
+          <SectionCard title={`${reservationsTitle} (${visibleReservations.length})`}>
+            {visibleReservations.length === 0 ? (
+              <div style={{ color: "#666" }}>{hasRooms ? (spanish ? "No hay estadías en curso ni próximas." : "No current or upcoming stays.") : "No upcoming reservations found."}</div>
             ) : (
               <div style={{ display: "grid", gap: 10 }}>
-                {upcomingReservations.map((r) => (
+                {visibleReservations.map((r) => (
                   <div
                     key={r.id}
                     style={{
@@ -1745,6 +1753,7 @@ function removeGuestExperienceDevice(deviceId: string) {
                     }}
                   >
                     <div style={{ fontWeight: 600 }}>{r.guestName}</div>
+                    {hasRooms && <div>{spanish ? "Habitaciones" : "Rooms"} · {r.roomName || (spanish ? "Asignación pendiente" : "Assignment pending")}</div>}
                     <div style={{ color: "#6b7280", fontSize: 12 }}>
                       {fmt(r.checkIn)} → {fmt(r.checkOut)}
                     </div>
