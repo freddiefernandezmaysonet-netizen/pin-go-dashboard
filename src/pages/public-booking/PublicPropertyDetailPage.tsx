@@ -3647,14 +3647,25 @@ return (
                     {roomCapacity && <div className="pbe-room-list">
                       {roomChoices.map((room, index) => <fieldset key={index}>
                         <legend>{preferredLanguage === "es" ? "Habitación" : "Room"} {index + 1}</legend>
-                        {property.roomCategories && <label>{preferredLanguage === "es" ? "Categoría" : "Category"}
-                          <select value={room.categoryId} onChange={e => {
-                            const categoryId = e.target.value;
-                            setRoomParty(previous => previous.map((entry, i) => i === index ? {...entry, categoryId} : entry));
-                          }}>
-                            {property.roomCategories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}{c.nightlyRate != null ? ` · ${formatMoney(c.nightlyRate)} / ${preferredLanguage === "es" ? "noche" : "night"}` : ""}</option>)}
-                          </select>
-                        </label>}
+                        {!!property.roomCategories?.length && <fieldset className="pbe-category-options">
+                          <legend>{preferredLanguage === "es" ? "Tipo de habitación" : "Room type"}</legend>
+                          {property.roomCategories.map(category => {
+                            const rate = category.nightlyRate ?? property.baseNightlyRate;
+                            const selected = room.categoryId === category.categoryId;
+                            return <label className="pbe-category-option" data-selected={selected} key={category.categoryId}>
+                              <input type="radio" name={`room-category-${index}`} checked={selected}
+                                onChange={() => setRoomParty(previous => previous.map((entry, i) =>
+                                  i === index ? { ...entry, categoryId: category.categoryId } : entry))} />
+                              <span className="pbe-category-copy">
+                                <strong>{category.name}</strong>
+                                <span>{preferredLanguage === "es"
+                                  ? `Capacidad máxima: ${category.maxOccupants}`
+                                  : `Maximum occupancy: ${category.maxOccupants}`}</span>
+                                {rate != null && <span>{formatMoney(rate)} / {preferredLanguage === "es" ? "noche" : "night"}</span>}
+                              </span>
+                            </label>;
+                          })}
+                        </fieldset>}
                         {(["adults", "children"] as const).map(key => <label key={key}>
                           {copy[key]}
                           <select value={room[key]} onChange={e => {
