@@ -26,7 +26,7 @@ type PublicProperty = {
   doubleRoomCapacity?: number;
   roomCategoryName?: string;
   defaultRoomCategoryId?: string;
-  roomCategories?: Array<{categoryId: string; name: string; nightlyRate?: number | null; maxOccupants: number; capacity: number}>;
+  roomCategories?: Array<{categoryId: string; name: string; photoUrl?: string | null; description?: string | null; nightlyRate?: number | null; maxOccupants: number; capacity: number}>;
   pinAIEnabled?: boolean;
   id: string;
   organizationId: string;
@@ -2014,6 +2014,43 @@ const currentAvailability =
     : null;
 
 
+// Query each distinct room combination once, even when several lines share a category.
+const optionRequests = useMemo(() => {
+  const options = new Map<string, string[]>();
+  const ids = availabilityRequest?.categoryIds;
+  if (ids && property?.roomCategories) {
+    ids.forEach((_, i) => property.roomCategories!.forEach(category => {
+      const choice = ids.map((id, j) => j === i ? category.categoryId : id).sort();
+      options.set(JSON.stringify(choice), choice);
+    }));
+  }
+  return options;
+}, [availabilityRequest, property?.roomCategories]);
+const [optionResult, setOptionResult] = useState<{requests: typeof optionRequests; values: Map<string, boolean | null>} | null>(null);
+useEffect(() => {
+  if (!availabilityRequest || !optionRequests.size) return;
+  const controller = new AbortController();
+  const options = Array.from(optionRequests);
+  const values = new Map<string, boolean | null>();
+  async function loadOptions() {
+    for (let i = 0; i < options.length && !controller.signal.aborted; i += 4) {
+      await Promise.all(options.slice(i,i+4).map(async ([key, categoryIds]) => {
+        try {
+          const response = await fetch(`${API_BASE}/api/public-booking/check-availability`, {
+            method:"POST", headers:{"Content-Type":"application/json"}, signal:controller.signal,
+            body:JSON.stringify({propertyId,checkIn,checkOut,roomCount:categoryIds.length,categoryIds}),
+          });
+          const data = await response.json();
+          values.set(key,response.ok && data?.ok === true && typeof data.available === "boolean" ? data.available : null);
+        } catch { values.set(key,null); }
+      }));
+      if (!controller.signal.aborted) setOptionResult({requests:optionRequests,values:new Map(values)});
+    }
+  }
+  void loadOptions();
+  return () => controller.abort();
+}, [optionRequests, availabilityRequest, propertyId, checkIn, checkOut]);
+
 const roomGuests = adults + children;
 const validRoomCount = !roomCapacity || (roomCount <= roomCapacity && adults >= 1 && roomChoices.every(r => r.adults + r.children >= 1 && r.adults + r.children <= roomCapacityFor(r.categoryId)) && (!property?.maxGuests || roomGuests <= property.maxGuests));
 const quoteRequest = useMemo(() => {
@@ -2776,7 +2813,6 @@ return (
       {/* aquí va el form bookingCard movido */}
     </div>
 
-                <PropertyBookingLayout roomsFirst={Boolean(roomCapacity)} details={<>
                 <section className="pbe-section pbe-story" aria-labelledby="pbe-story-title">
                   <div className="pbe-story-copy">
                     <p className="pbe-kicker">
@@ -2813,6 +2849,7 @@ return (
                   ) : null}
                 </section>
 
+                <PropertyBookingLayout roomsFirst={Boolean(roomCapacity)} details={<>
                 {photos.length > 1 ? (
                   <section className="pbe-section pbe-gallery" aria-labelledby="pbe-gallery-title">
                     <div className="pbe-gallery-heading">
@@ -3664,12 +3701,22 @@ return (
                           {property.roomCategories.map(category => {
                             const rate = category.nightlyRate ?? property.baseNightlyRate;
                             const selected = room.categoryId === category.categoryId;
+                            const key = JSON.stringify(roomChoices.map((choice, i) => i === index ? category.categoryId : choice.categoryId).sort());
+                            const available = selected && currentAvailability === "available" ? true
+                              : optionResult?.requests === optionRequests ? optionResult.values.get(key) : undefined;
+                            const es = preferredLanguage === "es";
                             return <label className="pbe-category-option" data-selected={selected} key={category.categoryId}>
-                              <input type="radio" name={`room-category-${index}`} checked={selected}
+                              <input type="radio" name={`room-category-${index}`} checked={selected} disabled={!!availabilityRequest && available !== true}
                                 onChange={() => setRoomParty(previous => previous.map((entry, i) =>
                                   i === index ? { ...entry, categoryId: category.categoryId } : entry))} />
                               <span className="pbe-category-copy">
+                                {category.photoUrl && <img src={category.photoUrl} alt={category.name} loading="lazy" style={{width:"100%",aspectRatio:"4/3",objectFit:"cover",borderRadius:8}} />}
                                 <strong>{category.name}</strong>
+                                {category.description && <span style={{whiteSpace:"pre-line"}}>{category.description}</span>}
+                                {availabilityRequest && <small>{available === true ? (es ? "Disponible" : "Available") :
+                                  available === false ? (es ? "Sin disponibilidad para esta selección" : "Unavailable for this selection") :
+                                  available === null ? (es ? "Disponibilidad sin confirmar" : "Availability unconfirmed") :
+                                  (es ? "Consultando disponibilidad…" : "Checking availability…")}</small>}
                                 <span>{preferredLanguage === "es"
                                   ? `Capacidad máxima: ${category.maxOccupants}`
                                   : `Maximum occupancy: ${category.maxOccupants}`}</span>
@@ -3678,6 +3725,7 @@ return (
                             </label>;
                           })}
                         </fieldset>}
+                        {optionResult?.requests === optionRequests && Array.from(optionResult.values.values()).includes(null) && <button type="button" onClick={retryAvailability}>{copy.retryAvailability}</button>}
                         {(["adults", "children"] as const).map(key => <label key={key}>
                           {copy[key]}
                           <select value={room[key]} onChange={e => {
