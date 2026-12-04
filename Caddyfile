@@ -10,6 +10,10 @@
         }
         reverse_proxy api-multiroom.railway.internal:8080
     }
+    @guestRegistration path_regexp ^/guest/(verify/)?[^/]+/?$
+    handle @guestRegistration {
+        reverse_proxy api-multiroom.railway.internal:8080
+    }
     handle /api/* {
         reverse_proxy api-multiroom.railway.internal:8080
     }
