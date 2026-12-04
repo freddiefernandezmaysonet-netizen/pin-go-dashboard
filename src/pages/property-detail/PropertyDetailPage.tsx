@@ -13,7 +13,7 @@ import { useAuth } from "../../auth/AuthProvider";
 
 type PropertyRow = {
   roomLockOptions?: Array<{id: string; name: string}>;
-  roomCategories?: Array<{ baseType?: string | null; id: string; name: string; maxOccupants: number; rooms: Array<{id: string; label: string; lockId?: string | null}> }>;
+  roomCategories?: Array<{ listingPhotoUrl?: string | null; listingDescription?: string | null; baseType?: string | null; id: string; name: string; maxOccupants: number; rooms: Array<{id: string; label: string; lockId?: string | null}> }>;
   id: string;
   name: string;
   locks: number;
@@ -150,6 +150,62 @@ type PropertyDeviceView = {
 };
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:3000";
+
+function RoomListingEditor({ propertyId, category, spanish }: {
+  propertyId: string; category: {id: string; listingPhotoUrl?: string | null; listingDescription?: string | null}; spanish: boolean;
+}) {
+  const [photo, setPhoto] = useState(category.listingPhotoUrl ?? "");
+  const [description, setDescription] = useState(category.listingDescription ?? "");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  return <details><summary>{spanish ? "Ficha pública de la habitación" : "Public room listing"}</summary>
+    <form style={{display:"grid",gap:8}} onSubmit={async event => {
+      event.preventDefault();
+      setSaving(true);
+      setNotice("");
+      try {
+        const response = await fetch(`${API_BASE}/api/dashboard/properties/${propertyId}/room-categories/${category.id}/listing`, {
+          method:"PUT", credentials:"include", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({photoUrl:photo, description}),
+        });
+        if (!response.ok) throw new Error();
+        setNotice(spanish ? "Ficha guardada." : "Listing saved.");
+      } catch { setNotice(spanish ? "No se pudo guardar la ficha." : "Could not save the listing."); }
+      finally { setSaving(false); }
+    }}>
+      {photo && <img src={photo} alt={spanish ? "Foto de la habitación" : "Room photo"} style={{width:"100%",maxWidth:320,borderRadius:8}} />}
+      <label>{spanish ? "Foto de esta categoría" : "Photo of this room type"}
+        <input type="file" accept="image/*" disabled={saving} onChange={async e => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          setSaving(true);
+          setNotice("");
+          try {
+            const data = new FormData();
+            data.append("photo", file);
+            const response = await fetch(`${API_BASE}/api/uploads/property-photo`, {method:"POST",credentials:"include",body:data});
+            const result = await response.json();
+            if (!response.ok && result?.error === "Cloudinary environment variables are not configured") {
+              setNotice(spanish ? "Para subir archivos, configura Cloudinary en el laboratorio o pega el enlace de una foto." : "Configure Cloudinary in the lab to upload files, or paste a photo URL.");
+              return;
+            }
+            if (!response.ok) throw new Error();
+            if (typeof result.url !== "string" || !result.url.startsWith("https://")) throw new Error();
+            setPhoto(result.url);
+          } catch { setNotice(spanish ? "No se pudo cargar la foto." : "Could not upload the photo."); }
+          finally { setSaving(false); }
+        }} /></label>
+      <label>{spanish ? "O pegar enlace HTTPS de la foto" : "Or paste an HTTPS photo URL"}
+        <input type="url" pattern="https://.+" maxLength={2048} value={photo} onChange={e=>{setPhoto(e.target.value);setNotice("");}} /></label>
+      {photo && <button type="button" disabled={saving} onClick={()=>setPhoto("")}>{spanish ? "Quitar foto" : "Remove photo"}</button>}
+      <label>{spanish ? "Descripción de la habitación" : "Room description"}
+        <textarea maxLength={2000} value={description} onChange={e=>{setNotice("");setDescription(e.target.value);}} /></label>
+      <button disabled={saving}>{spanish ? "Guardar ficha" : "Save listing"}</button>
+      <span role="status">{notice}</span>
+    </form>
+  </details>;
+}
 
 async function loadActivePropertyStays(propertyId: string): Promise<ReservationRow[]> {
   const query = new URLSearchParams({
@@ -1252,6 +1308,7 @@ function removeGuestExperienceDevice(deviceId: string) {
             const preset = roomTypes.find(option => option.id === c.baseType);
             const typeLabel = navigator.language.startsWith("es") ? preset?.es : preset?.en;
             return <li key={c.id}><strong>{c.name}</strong>{typeLabel && typeLabel !== c.name && ` · ${typeLabel}`} · {c.maxOccupants} {navigator.language.startsWith("es") ? "huéspedes por habitación" : "guests per room"} · {c.rooms.map(r => r.label).join(", ")}
+              {["ADMIN", "ORG_ADMIN", "PLATFORM_ADMIN"].includes(user?.role ?? "") && <RoomListingEditor propertyId={item.id} category={c} spanish={spanish} />}
               {["ADMIN", "ORG_ADMIN", "PLATFORM_ADMIN"].includes(user?.role ?? "") && <details><summary>{spanish ? "Vincular cerraduras" : "Link locks"}</summary>
                 {c.rooms.map(room => <label key={room.id} style={{display:"block", margin:"8px 0"}}>{room.label} · {spanish ? "Cerradura" : "Lock"} <select
                   disabled={savingRoomLock} value={room.lockId ?? ""}
