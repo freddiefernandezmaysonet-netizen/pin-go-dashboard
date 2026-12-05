@@ -3616,6 +3616,15 @@ return (
                                   <span>{copy.stayTotal}</span>
                                   <strong>{formatMoney(pricing.totalAmount)}</strong>
                                 </div>
+                                {typeof pricing.accommodationDiscountTotal === "number" &&
+                                  Number.isFinite(pricing.accommodationDiscountTotal) &&
+                                  pricing.accommodationDiscountTotal > 0 && (
+                                    <p style={{ ...styles.bookingSubtitle, marginBottom: 0, fontWeight: 700 }}>
+                                      {preferredLanguage === "es"
+                                        ? `Ahorras ${formatMoney(pricing.accommodationDiscountTotal)} en el alojamiento`
+                                        : `You save ${formatMoney(pricing.accommodationDiscountTotal)} on accommodation`}
+                                    </p>
+                                  )}
                                 <p style={{ ...styles.bookingSubtitle, marginBottom: 0 }}>
                                   {copy.stayTotalInclusions}
                                 </p>
