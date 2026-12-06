@@ -32,7 +32,10 @@ try {
    const href=await page.locator('aside a').getAttribute('href');assert(href.includes('lock='+id));assert(href.includes('smartDevices='+aid));
   }
  }
- await page.goto(url);await page.getByRole('heading',{name:'Pin&Go administra. Tú ganas libertad.'}).waitFor();
+ await page.goto(url);await page.getByRole('heading',{name:/Tu huésped reserva\.\s*Pin&Go coordina el acceso y la limpieza\./}).waitFor();
+ assert((await page.locator('.hero .eyebrow').textContent()).includes('Software de automatización para alojamientos turísticos'));
+ assert((await page.locator('.hero-copy').innerText()).includes('Tú mantienes el control de tu propiedad.'));
+ assert((await page.locator('#options .software-price').innerText()).includes('$39.99 al mes por cerradura + impuestos'));
  for(const width of [1280,390,320]){
   await page.setViewportSize({width,height:900});await page.evaluate(()=>scrollTo(0,0));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Page fits '+width);
@@ -59,8 +62,11 @@ try {
   }
  }
  await page.getByRole('button',{name:'EN',exact:true}).click();
- assert((await page.locator('h1').innerText()).includes('You gain freedom.'));
- assert((await page.locator('#options').innerText()).includes('$39.99 / month'));
+ assert((await page.locator('h1').innerText()).includes('Your guest books.'));
+ assert((await page.locator('h1').innerText()).includes('Pin&Go coordinates access and cleaning.'));
+ assert((await page.locator('.hero .eyebrow').textContent()).includes('Hospitality Automation Software'));
+ assert((await page.locator('.hero-copy').innerText()).includes('You stay in control of your property.'));
+ assert((await page.locator('#options .software-price').innerText()).includes('$39.99 per lock per month plus tax'));
  assert.equal(await page.locator('iframe[sandbox=""]').count(),2);
  for(const name of ['Book onboarding','Book a call']){
   await page.getByRole('button',{name,exact:true}).click();
