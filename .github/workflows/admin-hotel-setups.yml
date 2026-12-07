@@ -1,0 +1,57 @@
+name: Managed Hotel Setup
+on:
+  pull_request:
+    paths:
+      - 'src/api/adminHotelSetups.ts'
+      - 'src/api/hotels.ts'
+      - 'src/api/auth.ts'
+      - 'src/api/organizationInvitations.ts'
+      - 'src/pages/LoginPage.tsx'
+      - 'src/pages/auth/OrganizationInvitationPage.tsx'
+      - 'src/pages/admin/HotelOwnerAccessPanel.tsx'
+      - 'src/pages/hotels/**'
+      - 'src/pages/admin/AdminHotelSetupsPage.tsx'
+      - 'src/pages/admin/AdminHotelSetupsPage.css'
+      - 'src/pages/admin/hotelSetups.interaction.test.mjs'
+      - 'src/app/routes/router.tsx'
+      - 'src/app/layout/AppShell.tsx'
+      - 'tsconfig*.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tests/admin-hotel-setups.browser.mjs'
+      - 'tests/hotel-owner-entry.browser.mjs'
+      - '.github/workflows/admin-hotel-setups.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test src/pages/admin/hotelSetups.interaction.test.mjs src/pages/hotels/hotelOwnerEntry.interaction.test.mjs src/auth/enterprise-auth-e6.contract.test.js src/auth/enterprise-auth-e7-ui.contract.test.js src/auth/enterprise-auth-e8b-ui.contract.test.js src/auth/public-route-session-isolation.contract.test.js
+      - run: npx eslint src/api/adminHotelSetups.ts src/api/hotels.ts src/api/auth.ts src/api/organizationInvitations.ts src/pages/LoginPage.tsx src/pages/admin/AdminHotelSetupsPage.tsx src/pages/admin/HotelOwnerAccessPanel.tsx src/pages/hotels/HotelsPage.tsx src/pages/auth/OrganizationInvitationPage.tsx src/app/routes/router.tsx src/app/layout/AppShell.tsx
+      - run: npx tsc --noEmit -p tsconfig.app.json
+      - run: npm run build
+      - run: npm install --prefix /tmp/hotel-playwright --no-audit --no-fund playwright@1.58.2
+      - run: node /tmp/hotel-playwright/node_modules/playwright/cli.js install chromium --only-shell
+      - run: node tests/admin-hotel-setups.browser.mjs
+        env:
+          PLAYWRIGHT_MODULE: /tmp/hotel-playwright/node_modules/playwright/index.mjs
+          HOTEL_SCREENSHOT_DIR: artifacts/hotel-setup
+      - run: node tests/hotel-owner-entry.browser.mjs
+        env:
+          PLAYWRIGHT_MODULE: /tmp/hotel-playwright/node_modules/playwright/index.mjs
+          HOTEL_SCREENSHOT_DIR: artifacts/hotel-setup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hotel-setup-screenshots
+          path: artifacts/hotel-setup
+          if-no-files-found: ignore
+          retention-days: 7

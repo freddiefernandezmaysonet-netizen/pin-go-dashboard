@@ -22,6 +22,7 @@ export type AuthenticatedUser = {
   role?: string;
   organizationName?: string | null;
   organizationSlug?: string | null;
+  hotelWorkspace?: { mode: "HOTEL_ONLY" | "MIXED"; hotelCount: number };
 };
 
 export type LoginSuccess = {
