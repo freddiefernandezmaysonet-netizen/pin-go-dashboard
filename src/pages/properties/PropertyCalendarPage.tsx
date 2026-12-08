@@ -56,6 +56,7 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
   const [loading, setLoading] = useState(false);
   const [monthlySummaryResult, setMonthlySummaryResult] =
     useState<{ key: string; ok: boolean } | null>(null);
+  const [calendarReload, setCalendarReload] = useState(0);
   const [selectedDay, setSelectedDay] = useState<Date | null>(view === "single" ? null : initialDay);
   const [showCreateReservationForm, setShowCreateReservationForm] =
     useState(false);
@@ -178,7 +179,7 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
     return () => {
       active = false;
     };
-  }, [id, calendarFrom, calendarTo, monthSummaryKey, view]);
+  }, [id, calendarFrom, calendarTo, monthSummaryKey, view, calendarReload]);
 
   useEffect(() => {
     if (!id || view === "actions" || view === "single") return;
@@ -1472,6 +1473,13 @@ const occupancySummary = useMemo(() => {
     }
   }
 
+  function reloadSingleCalendar() {
+    if (view !== "single") return;
+    // Revalidate the displayed month after a block write or uncertain readback.
+    setMonthlySummaryResult(null);
+    setCalendarReload((value) => value + 1);
+  }
+
   async function handleBlockDates() {
     if (!id || !selectedRange.start) return;
 
@@ -1507,18 +1515,20 @@ const occupancySummary = useMemo(() => {
         throw new Error(data?.error || "Failed to block dates");
       }
 
-      const blockedRes = await fetch(
-        `${API_BASE}/api/dashboard/properties/${id}/blocked-dates`,
-        { credentials: "include" }
-      );
+      if (view !== "single") {
+        const blockedRes = await fetch(
+          `${API_BASE}/api/dashboard/properties/${id}/blocked-dates`,
+          { credentials: "include" }
+        );
 
-      const blockedData = await blockedRes.json();
+        const blockedData = await blockedRes.json();
 
-      setBlockedDates(
-        blockedRes.ok && Array.isArray(blockedData.items)
-          ? blockedData.items
-          : []
-      );
+        setBlockedDates(
+          blockedRes.ok && Array.isArray(blockedData.items)
+            ? blockedData.items
+            : []
+        );
+      }
 
       setSelectedRange({ start: null, end: null });
       setShowSetRateForm(false);
@@ -1526,6 +1536,7 @@ const occupancySummary = useMemo(() => {
     } catch (error: any) {
       alert(String(error?.message || error));
     } finally {
+      reloadSingleCalendar();
       setSavingBlock(false);
     }
   }
@@ -1572,18 +1583,20 @@ const occupancySummary = useMemo(() => {
         }
       }
 
-      const blockedRes = await fetch(
-        `${API_BASE}/api/dashboard/properties/${id}/blocked-dates`,
-        { credentials: "include" }
-      );
+      if (view !== "single") {
+        const blockedRes = await fetch(
+          `${API_BASE}/api/dashboard/properties/${id}/blocked-dates`,
+          { credentials: "include" }
+        );
 
-      const blockedData = await blockedRes.json();
+        const blockedData = await blockedRes.json();
 
-      setBlockedDates(
-        blockedRes.ok && Array.isArray(blockedData.items)
-          ? blockedData.items
-          : []
-      );
+        setBlockedDates(
+          blockedRes.ok && Array.isArray(blockedData.items)
+            ? blockedData.items
+            : []
+        );
+      }
 
       setSelectedRange({ start: null, end: null });
       setShowSetRateForm(false);
@@ -1592,6 +1605,7 @@ const occupancySummary = useMemo(() => {
    } catch (error: any) {
       alert(String(error?.message || error));
     } finally {
+      reloadSingleCalendar();
       setSavingUnblock(false);
     }
   }
@@ -1661,6 +1675,9 @@ paymentState: manualPaymentState,
       setSavingManualReservation(false);
     }
   }
+
+  const monthSummaryPending = loading || savingBlock || savingUnblock ||
+    monthlySummaryResult?.key !== monthSummaryKey;
 
   return (
     <div className="pgc-page" style={styles.page}>
@@ -1859,15 +1876,15 @@ paymentState: manualPaymentState,
           <div>
             <div className="pgc-summaryLabel" style={styles.summaryLabel}>Occupancy</div>
             <div className="pgc-summaryValue" style={styles.summaryValue}>
-              {monthlySummaryResult?.key === monthSummaryKey && monthlySummaryResult.ok
+              {!monthSummaryPending && monthlySummaryResult?.ok
                 ? `${occupancySummary.occupancyPercent}%`
                 : "—"}
             </div>
             <div className="pgc-summaryHint" style={styles.summaryHint}>
               {format(month, "MMMM yyyy")} ·{" "}
-              {monthlySummaryResult?.key !== monthSummaryKey
+              {monthSummaryPending
                 ? "Loading monthly summary…"
-                : monthlySummaryResult.ok
+                : monthlySummaryResult?.ok
                   ? `${occupancySummary.bookedDays} booked · ${occupancySummary.blockedDays} blocked`
                   : "Monthly summary unavailable"}
             </div>

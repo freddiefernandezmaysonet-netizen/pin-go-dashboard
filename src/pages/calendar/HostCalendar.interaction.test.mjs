@@ -215,4 +215,69 @@ test("Single excludes cancelled stays while preserving active bookings, checkout
   }
 });
 
+test("Single does not report zero after block or unblock readback fails and recovers on refresh", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-01T12:00:00Z") });
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://example.test/calendar" });
+  const previous = { window: globalThis.window, document: globalThis.document, fetch: globalThis.fetch };
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const keep = { id: "keep", startDate: "2026-12-14", endDate: "2026-12-15" };
+  const target = { id: "target", startDate: "2026-12-16", endDate: "2026-12-17" };
+  let blocks = [keep];
+  let readback = "valid";
+  let writes = 0;
+  globalThis.fetch = async (url, options) => {
+    const path = String(url);
+    const method = options?.method ?? "GET";
+    const response = (data, ok = true) => ({ ok, json: async () => data });
+    if (path.endsWith("/blocked-dates") && method === "POST") {
+      blocks = [keep, target]; writes++;
+      return response({});
+    }
+    if (path.endsWith("/blocked-dates/target") && method === "DELETE") {
+      blocks = [keep]; writes++;
+      return response({});
+    }
+    if (path.endsWith("/blocked-dates")) {
+      if (readback === "error") return response({ error: "offline" }, false);
+      if (readback === "malformed") return response({ items: null });
+      return response({ items: blocks });
+    }
+    if (path.endsWith("/api/dashboard/properties")) return response({ items: [{ id: "p1", name: "Demo" }] });
+    return response({ item: { name: "Demo", baseNightlyRate: 90 }, rates: [], items: [] });
+  };
+  const root = createRoot(document.getElementById("root"));
+  const summary = () => document.querySelector(".pgc-summaryCard").textContent;
+  const clickDay = () => document.querySelector('[data-calendar-date="2026-12-16"]').click();
+  const clickAction = (label) => [...document.querySelectorAll(".pgc-rangeActionPanel button")]
+    .find(button => button.textContent === label).click();
+  const refresh = () => document.querySelector(".hc-heading button").click();
+  try {
+    await act(async () => root.render(React.createElement(MemoryRouter, { initialEntries: ["/calendar?propertyId=p1&from=2026-12-01"] }, React.createElement(HostCalendarPage))));
+    assert.match(summary(), /0%December 2026 · 0 booked · 1 blocked/);
+    await act(async () => clickDay());
+    readback = "error";
+    await act(async () => clickAction("Block Dates"));
+    assert.equal(writes, 1);
+    assert.match(summary(), /—December 2026 · Monthly summary unavailable/);
+    readback = "valid";
+    await act(async () => refresh());
+    assert.match(summary(), /0%December 2026 · 0 booked · 2 blocked/);
+    await act(async () => clickDay());
+    readback = "malformed";
+    await act(async () => clickAction("Unblock Dates"));
+    assert.equal(writes, 2);
+    assert.match(summary(), /—December 2026 · Monthly summary unavailable/);
+    readback = "valid";
+    await act(async () => refresh());
+    assert.match(summary(), /0%December 2026 · 0 booked · 1 blocked/);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+    Object.assign(globalThis, previous);
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
 test.after(() => rmSync(temp, { recursive: true, force: true }));
