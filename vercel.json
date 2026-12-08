@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "agent/calendar-monthly-summary-20261208": false,
       "agent/channex-message-log-ux-20261025": false,
       "agent/fix-single-calendar-cancelled-reservations": false,
       "agent/property-arrival-unit-v1": false,

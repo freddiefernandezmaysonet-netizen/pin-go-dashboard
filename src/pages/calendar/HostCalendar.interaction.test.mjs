@@ -151,6 +151,7 @@ test("Single restores the monthly calendar, supports month navigation and proper
     assert.equal(calls.some(url=>url.includes('/api/dashboard/calendar?') || url.includes('/mission-control')),false);
     await act(async () => document.querySelectorAll('.pgc-iconButton')[1].click());
     assert.match(document.querySelector('.pgc-monthTitle').textContent,/November 2026/);
+    assert.match(document.querySelector('.pgc-summaryCard').textContent,/0%November 2026 · 0 booked · 0 blocked/);
     await act(async () => document.querySelectorAll('.pgc-iconButton')[0].click());
     await act(async () => document.querySelector('[data-calendar-date="2026-10-20"]').click());
     assert.ok(document.querySelector('.pgc-rangeActionPanel'));
@@ -159,6 +160,7 @@ test("Single restores the monthly calendar, supports month navigation and proper
     assert.ok(calls.some(url=>url.includes('/properties/p2/nightly-rates')));
     await act(async () => document.querySelector('.hc-segment button').click());
     assert.equal(document.querySelector('.pgc-calendarGrid'),null);
+    assert.equal(document.querySelector('.pgc-summaryCard'),null);
     assert.ok(calls.some(url=>url.includes('/api/dashboard/calendar?')));
   } finally {
     await act(async()=>root.unmount());dom.window.close();Object.assign(globalThis,previous);delete globalThis.IS_REACT_ACT_ENVIRONMENT;
@@ -171,15 +173,17 @@ test("Single excludes cancelled stays while preserving active bookings, checkout
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  let summaryFailure = false;
   const stays = [
     { id: "cancelled", guestName: "Cancelled guest", status: "CANCELLED", operationalStatus: "CANCELLED", checkIn: "2026-12-30T20:00:00Z", checkOut: "2027-01-01T15:00:00Z" },
     { id: "active", guestName: "Active guest", status: "ACTIVE", operationalStatus: "UPCOMING", checkIn: "2026-12-31T20:00:00Z", checkOut: "2027-01-01T15:00:00Z" },
+    { id: "january", guestName: "January guest", status: "ACTIVE", checkIn: "2027-01-02T20:00:00Z", checkOut: "2027-01-08T15:00:00Z" },
     { id: "cancelled-on-block", status: "CANCELLED", checkIn: "2026-12-28T20:00:00Z", checkOut: "2026-12-29T15:00:00Z" },
     { id: "operational-cancelled", operationalStatus: "CANCELLED", checkIn: "2026-12-27T20:00:00Z", checkOut: "2026-12-28T15:00:00Z" },
   ];
   globalThis.fetch = async (url) => {
     const path = String(url);
-    return { ok: true, json: async () =>
+    return { ok: !(summaryFailure && path.endsWith("/blocked-dates")), json: async () =>
       path.endsWith("/api/dashboard/properties") ? { items: [{ id: "p1", name: "Demo" }] }
       : path.includes("/api/dashboard/reservations?") ? { items: stays }
       : path.endsWith("/blocked-dates") ? { items: [{ id: "block", startDate: "2026-12-28", endDate: "2026-12-29" }] }
@@ -196,6 +200,13 @@ test("Single excludes cancelled stays while preserving active bookings, checkout
     assert.match(day("2026-12-31").getAttribute("aria-label"), /Booked.*Active guest/);
     assert.match(day("2027-01-01").getAttribute("aria-label"), /Available/);
     assert.doesNotMatch(document.querySelector(".pgc-calendarGrid").textContent, /Cancelled guest/);
+    const summary = () => document.querySelector(".pgc-summaryCard").textContent;
+    assert.match(summary(), /3%December 2026 · 1 booked · 1 blocked/);
+    await act(async () => document.querySelectorAll(".pgc-iconButton")[1].click());
+    assert.match(summary(), /19%January 2027 · 6 booked · 0 blocked/);
+    summaryFailure = true;
+    await act(async () => document.querySelectorAll(".pgc-iconButton")[0].click());
+    assert.match(summary(), /—December 2026 · Monthly summary unavailable/);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
