@@ -54,6 +54,9 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
   const [missionControlSnapshot, setMissionControlSnapshot] =
     useState<any | null>(null);
   const [loading, setLoading] = useState(false);
+  const [monthlySummaryResult, setMonthlySummaryResult] =
+    useState<{ key: string; ok: boolean } | null>(null);
+  const [calendarReload, setCalendarReload] = useState(0);
   const [selectedDay, setSelectedDay] = useState<Date | null>(view === "single" ? null : initialDay);
   const [showCreateReservationForm, setShowCreateReservationForm] =
     useState(false);
@@ -101,6 +104,7 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
   // monthly Mission Control window and explicit action range unchanged.
   const calendarFrom = view === "actions" ? from : format(calendarDays[0], "yyyy-MM-dd");
   const calendarTo = view === "actions" ? to : format(addDays(calendarDays[calendarDays.length - 1], 1), "yyyy-MM-dd");
+  const monthSummaryKey = `${id}:${from}:${to}`;
 
   useEffect(() => {
     if (!id) return;
@@ -136,6 +140,14 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
 
         if (!active) return;
 
+        if (view === "single") {
+          setMonthlySummaryResult({
+            key: monthSummaryKey,
+            ok: propertyRes.ok && reservationsRes.ok && blockedRes.ok &&
+              Array.isArray(reservationsData.items) && Array.isArray(blockedData.items),
+          });
+        }
+
         setProperty(propertyRes.ok ? propertyData.item : null);
 
         setNightlyRates(
@@ -152,6 +164,7 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
       } catch (error) {
         console.error("Failed to load calendar data", error);
         if (active) {
+          if (view === "single") setMonthlySummaryResult({ key: monthSummaryKey, ok: false });
           setNightlyRates([]);
           setReservations([]);
           setBlockedDates([]);
@@ -166,7 +179,7 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
     return () => {
       active = false;
     };
-  }, [id, calendarFrom, calendarTo]);
+  }, [id, calendarFrom, calendarTo, monthSummaryKey, view, calendarReload]);
 
   useEffect(() => {
     if (!id || view === "actions" || view === "single") return;
@@ -1460,6 +1473,13 @@ const occupancySummary = useMemo(() => {
     }
   }
 
+  function reloadSingleCalendar() {
+    if (view !== "single") return;
+    // Revalidate the displayed month after a block write or uncertain readback.
+    setMonthlySummaryResult(null);
+    setCalendarReload((value) => value + 1);
+  }
+
   async function handleBlockDates() {
     if (!id || !selectedRange.start) return;
 
@@ -1495,18 +1515,20 @@ const occupancySummary = useMemo(() => {
         throw new Error(data?.error || "Failed to block dates");
       }
 
-      const blockedRes = await fetch(
-        `${API_BASE}/api/dashboard/properties/${id}/blocked-dates`,
-        { credentials: "include" }
-      );
+      if (view !== "single") {
+        const blockedRes = await fetch(
+          `${API_BASE}/api/dashboard/properties/${id}/blocked-dates`,
+          { credentials: "include" }
+        );
 
-      const blockedData = await blockedRes.json();
+        const blockedData = await blockedRes.json();
 
-      setBlockedDates(
-        blockedRes.ok && Array.isArray(blockedData.items)
-          ? blockedData.items
-          : []
-      );
+        setBlockedDates(
+          blockedRes.ok && Array.isArray(blockedData.items)
+            ? blockedData.items
+            : []
+        );
+      }
 
       setSelectedRange({ start: null, end: null });
       setShowSetRateForm(false);
@@ -1514,6 +1536,7 @@ const occupancySummary = useMemo(() => {
     } catch (error: any) {
       alert(String(error?.message || error));
     } finally {
+      reloadSingleCalendar();
       setSavingBlock(false);
     }
   }
@@ -1560,18 +1583,20 @@ const occupancySummary = useMemo(() => {
         }
       }
 
-      const blockedRes = await fetch(
-        `${API_BASE}/api/dashboard/properties/${id}/blocked-dates`,
-        { credentials: "include" }
-      );
+      if (view !== "single") {
+        const blockedRes = await fetch(
+          `${API_BASE}/api/dashboard/properties/${id}/blocked-dates`,
+          { credentials: "include" }
+        );
 
-      const blockedData = await blockedRes.json();
+        const blockedData = await blockedRes.json();
 
-      setBlockedDates(
-        blockedRes.ok && Array.isArray(blockedData.items)
-          ? blockedData.items
-          : []
-      );
+        setBlockedDates(
+          blockedRes.ok && Array.isArray(blockedData.items)
+            ? blockedData.items
+            : []
+        );
+      }
 
       setSelectedRange({ start: null, end: null });
       setShowSetRateForm(false);
@@ -1580,6 +1605,7 @@ const occupancySummary = useMemo(() => {
    } catch (error: any) {
       alert(String(error?.message || error));
     } finally {
+      reloadSingleCalendar();
       setSavingUnblock(false);
     }
   }
@@ -1649,6 +1675,9 @@ paymentState: manualPaymentState,
       setSavingManualReservation(false);
     }
   }
+
+  const monthSummaryPending = loading || savingBlock || savingUnblock ||
+    monthlySummaryResult?.key !== monthSummaryKey;
 
   return (
     <div className="pgc-page" style={styles.page}>
@@ -1842,6 +1871,27 @@ paymentState: manualPaymentState,
       </div>
 
       </>}
+      {view === "single" && (
+        <div className="pgc-summaryCard" style={{ ...styles.summaryCard, maxWidth: 420, marginTop: 16 }}>
+          <div>
+            <div className="pgc-summaryLabel" style={styles.summaryLabel}>Occupancy</div>
+            <div className="pgc-summaryValue" style={styles.summaryValue}>
+              {!monthSummaryPending && monthlySummaryResult?.ok
+                ? `${occupancySummary.occupancyPercent}%`
+                : "—"}
+            </div>
+            <div className="pgc-summaryHint" style={styles.summaryHint}>
+              {format(month, "MMMM yyyy")} ·{" "}
+              {monthSummaryPending
+                ? "Loading monthly summary…"
+                : monthlySummaryResult?.ok
+                  ? `${occupancySummary.bookedDays} booked · ${occupancySummary.blockedDays} blocked`
+                  : "Monthly summary unavailable"}
+            </div>
+          </div>
+          <div className="pgc-summaryIcon" style={styles.summaryIcon} aria-hidden="true">◔</div>
+        </div>
+      )}
       {(view === "combined" || view === "single") && <>
       <div className="pgc-calendarToolbar" style={styles.calendarToolbar}>
         <button
