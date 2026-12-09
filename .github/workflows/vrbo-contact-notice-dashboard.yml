@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'src/pages/TeamPage.tsx'
+      - 'tests/vrbo-contact-notice-dashboard.test.mjs'
       - '.github/workflows/vrbo-contact-notice-dashboard.yml'
 permissions:
   contents: read
@@ -18,4 +19,5 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx --no-install tsc -p tsconfig.app.json --noEmit
+      - run: node --test tests/vrbo-contact-notice-dashboard.test.mjs
       - run: npm run build

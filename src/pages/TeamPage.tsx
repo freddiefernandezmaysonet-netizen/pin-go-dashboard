@@ -48,41 +48,66 @@ type VrboContactNotice = {
 
 const VRBO_CONTACT_NOTICE_PATH = "/api/team/vrbo-contact-notice";
 
+function readVrboContactNotice(value: unknown): VrboContactNotice {
+  if (!value || typeof value !== "object") throw new Error("Invalid Vrbo settings");
+  const data = value as Partial<VrboContactNotice>;
+  if (data.ok !== true || (data.status !== "OWNER_REQUIRED" && data.status !== "READY") ||
+      typeof data.canEdit !== "boolean" || !Array.isArray(data.selectedIds) || data.selectedIds.length > 1 ||
+      !Array.isArray(data.eligible)) throw new Error("Invalid Vrbo settings");
+  if (data.eligible.some(user => !user || typeof user.id !== "string" || !user.id ||
+    typeof user.email !== "string" || (user.fullName !== null && typeof user.fullName !== "string"))) {
+    throw new Error("Invalid Vrbo recipients");
+  }
+  if ((!data.canEdit && (data.eligible.length || data.selectedIds.length)) ||
+      (data.canEdit && data.status !== "READY") ||
+      data.selectedIds.some(id => typeof id !== "string" || !data.eligible?.some(user => user.id === id))) {
+    throw new Error("Invalid Vrbo recipient selection");
+  }
+  return data as VrboContactNotice;
+}
+
 function VrboContactNoticeCard({ users }: { users: TeamUser[] }) {
   const es = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("es");
   const tr = (en: string, spanish: string) => es ? spanish : en;
   const [notice, setNotice] = useState<VrboContactNotice>();
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"LOAD" | "SAVE" | null>(null);
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
-    setError(false);
-    api<VrboContactNotice>(VRBO_CONTACT_NOTICE_PATH).then(result => {
+    setError(null);
+    setNotice(undefined);
+    setSaved(false);
+    api<unknown>(VRBO_CONTACT_NOTICE_PATH).then(readVrboContactNotice).then(result => {
       if (!active) return;
       setNotice(result);
       setSelected(result.selectedIds[0] ?? "");
-    }).catch(() => { if (active) setError(true); });
+    }).catch(() => { if (active) setError("LOAD"); });
     return () => { active = false; };
   }, [reload, users]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!notice?.canEdit || busy) return;
+    if (!notice?.canEdit || busy || (selected && !notice.eligible.some(user => user.id === selected))) return;
     setBusy(true);
-    setError(false);
+    setError(null);
     setSaved(false);
     try {
-      const result = await api<VrboContactNotice>(VRBO_CONTACT_NOTICE_PATH, {
+      const result = readVrboContactNotice(await api<unknown>(VRBO_CONTACT_NOTICE_PATH, {
         method: "PUT", body: JSON.stringify({ recipientIds: selected ? [selected] : [] }),
-      });
+      }));
       setNotice(result);
       setSelected(result.selectedIds[0] ?? "");
       setSaved(true);
-    } catch { setError(true); } finally { setBusy(false); }
+    } catch {
+      setNotice(undefined);
+      setError("SAVE");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -92,15 +117,19 @@ function VrboContactNoticeCard({ users }: { users: TeamUser[] }) {
       <h2 id="vrbo-contact-notice-heading" style={{ fontSize: 18, marginTop: 0 }}>
         {tr("Vrbo reservation alerts", "Avisos de reservas de Vrbo")}
       </h2>
-      <p>{tr("The designated administrator gets an email when a Vrbo reservation is missing guest contact details and can add one more administrator.",
-        "El administrador titular recibe un correo cuando a una reserva de Vrbo le faltan datos de contacto del huésped. Puede añadir un administrador más.")}</p>
-      {error && <p role="alert">{tr("The settings couldn't be loaded or saved. Try again.",
-        "No se pudo cargar o guardar la configuración. Intenta de nuevo.")}
-        {!notice && <button type="button" onClick={() => setReload(n => n + 1)}>{tr("Retry", "Reintentar")}</button>}</p>}
+      <p>{tr("Choose who would receive an email if a Vrbo reservation is missing guest contact details and email delivery is enabled. Saving recipients does not activate email delivery.",
+        "Configura quién recibiría un correo si faltan datos del huésped en una reserva de Vrbo y el envío está habilitado. Guardar destinatarios no activa el envío.")}</p>
+      {error && <div role="alert">
+        <p>{error === "LOAD"
+          ? tr("Vrbo alert settings are unavailable.", "La configuración de avisos de Vrbo no está disponible.")
+          : tr("The save could not be confirmed. Reload the settings before trying again.",
+            "No se pudo confirmar el guardado. Recarga la configuración antes de volver a intentar.")}</p>
+        <button type="button" onClick={() => setReload(n => n + 1)}>{tr("Reload settings", "Recargar configuración")}</button>
+      </div>}
       {!notice && !error && <p role="status">{tr("Loading alert settings…", "Cargando la configuración de avisos…")}</p>}
       {notice?.status === "OWNER_REQUIRED" && <p role="status">{tr(
-        "A designated administrator is required before email recipients can be configured. Alerts remain visible in Pin&Go.",
-        "Falta designar un administrador titular para configurar los destinatarios. Los avisos siguen visibles en Pin&Go.")}</p>}
+        "A designated administrator is required before email recipients can be configured.",
+        "Falta designar un administrador titular para configurar los destinatarios.")}</p>}
       {notice?.status === "READY" && !notice.canEdit && <p role="status">{tr(
         "Email recipients are configured. Only the designated administrator can change them.",
         "Los destinatarios están configurados. Solo el administrador titular puede cambiarlos.")}</p>}
