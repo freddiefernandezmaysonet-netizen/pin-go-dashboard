@@ -1,7 +1,7 @@
 name: Vrbo contact notice dashboard
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/vrbo-contact-notice-dashboard-1208]
     paths:
       - 'src/pages/TeamPage.tsx'
       - 'src/pages/LoginPage.tsx'
