@@ -10,7 +10,7 @@ import {
 } from "../api/auth";
 import { fetchProperties } from "../api/properties";
 import { useAuth } from "../auth/AuthProvider";
-import { incidentReturnFromSearch, sessionNoticeFromSearch } from "../auth/sessionExpiry";
+import { protectedReturnFromSearch, sessionNoticeFromSearch } from "../auth/sessionExpiry";
 import { useBrand } from "../branding/BrandProvider";
 
 export default function LoginPage() {
@@ -82,7 +82,7 @@ export default function LoginPage() {
       navigate("/my-cleanings", { replace: true });
       return;
     }
-    const destination = incidentReturnFromSearch(location.search);
+    const destination = protectedReturnFromSearch(location.search);
     if (destination) {
       navigate(destination, { replace: true });
       return;

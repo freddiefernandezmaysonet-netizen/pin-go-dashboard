@@ -83,6 +83,6 @@ test("protected routes preserve session-expiry and reauthentication redirects", 
   assert.match(requireAuth, /sessionError/);
   assert.match(
     requireAuth,
-    /to=\{incidentLoginPath\(loginPathForSessionError\(sessionError\) \?\? "\/login", location\.pathname\)\}/
+    /to=\{protectedLoginPath\(loginPathForSessionError\(sessionError\) \?\? "\/login", location\.pathname\)\}/
   );
 });

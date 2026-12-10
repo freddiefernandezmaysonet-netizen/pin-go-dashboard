@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths:
       - 'src/pages/TeamPage.tsx'
+      - 'src/pages/LoginPage.tsx'
+      - 'src/auth/RequireAuth.tsx'
+      - 'src/auth/sessionExpiry.ts'
+      - 'src/auth/enterprise-auth-e8b-ui.contract.test.js'
+      - 'src/auth/public-route-session-isolation.contract.test.js'
       - 'tests/vrbo-contact-notice-dashboard.test.mjs'
       - '.github/workflows/vrbo-contact-notice-dashboard.yml'
 permissions:
@@ -19,5 +24,5 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx --no-install tsc -p tsconfig.app.json --noEmit
-      - run: node --test tests/vrbo-contact-notice-dashboard.test.mjs
+      - run: node --test tests/vrbo-contact-notice-dashboard.test.mjs src/auth/enterprise-auth-e8b-ui.contract.test.js src/auth/public-route-session-isolation.contract.test.js
       - run: npm run build
