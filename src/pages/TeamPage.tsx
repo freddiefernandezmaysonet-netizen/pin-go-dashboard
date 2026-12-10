@@ -76,7 +76,129 @@ function readVrboContactNotice(value: unknown): VrboContactNotice {
   return data as VrboContactNotice;
 }
 
+const VRBO_POLICY = "/api/team/vrbo-contact-notice-policy";
+type VrboRecipientPolicy = {
+  available: true;
+  status: "READY" | "NO_ELIGIBLE_RECIPIENT";
+  canEdit: boolean;
+  defaultSelection: boolean;
+  unavailableSelection: boolean;
+  adminOneId?: string;
+  selectedIds: string[];
+  eligible: VrboAdminChoice[];
+};
+
+function readVrboPolicy(raw: unknown): VrboRecipientPolicy {
+  const data = raw as Partial<VrboRecipientPolicy>;
+  if (!data || data.available !== true || !["READY", "NO_ELIGIBLE_RECIPIENT"].includes(data.status ?? "") ||
+      typeof data.canEdit !== "boolean" || typeof data.defaultSelection !== "boolean" ||
+      typeof data.unavailableSelection !== "boolean" || !Array.isArray(data.eligible) ||
+      !Array.isArray(data.selectedIds) || data.selectedIds.length > 2 ||
+      new Set(data.selectedIds).size !== data.selectedIds.length ||
+      data.eligible.some(u => !u || typeof u.id !== "string" || typeof u.email !== "string" ||
+        (u.fullName !== null && typeof u.fullName !== "string")) ||
+      data.selectedIds.some(id => !data.eligible?.some(u => u.id === id)) ||
+      (data.canEdit ? typeof data.adminOneId !== "string" : !!(data.selectedIds.length || data.eligible.length))) {
+    throw new Error("Invalid Vrbo recipient policy");
+  }
+  return data as VrboRecipientPolicy;
+}
+
 function VrboContactNoticeCard({ users }: { users: TeamUser[] }) {
+  const es = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("es");
+  const tr = (en: string, spanish: string) => es ? spanish : en;
+  const [notice, setNotice] = useState<VrboRecipientPolicy | null>();
+  const [ids, setIds] = useState<string[]>([]);
+  const [reload, setReload] = useState(0);
+  const [error, setError] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  useEffect(() => {
+    let live = true;
+    setNotice(undefined);
+    setError(false);
+    setSaved(false);
+    fetch(API_BASE + VRBO_POLICY, { credentials: "include", cache: "no-store" }).then(async res => {
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Vrbo policy unavailable");
+      const data = await res.json();
+      if (data?.ok === true && data?.available === false) return null;
+      return readVrboPolicy(data);
+    }).then(data => {
+      if (!live) return;
+      setNotice(data);
+      setIds(data?.selectedIds ?? []);
+    }).catch(() => { if (live) setError(true); });
+    return () => { live = false; };
+  }, [reload, users]);
+  if (notice === null) return <LegacyVrboContactNoticeCard users={users} />;
+  const first = notice?.adminOneId;
+  const valid = ids.length === 1 || (ids.length === 2 && !!first && ids.includes(first));
+  function toggle(id: string) {
+    setSaved(false);
+    setIds(current => current.includes(id) ? current.filter(x => x !== id)
+      : [...current.filter(x => id === first || x === first), id]);
+  }
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!notice?.canEdit || !valid || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setSaved(false);
+    try {
+      const result = readVrboPolicy(await api<unknown>(VRBO_POLICY, {
+        method: "PUT", body: JSON.stringify({ recipientIds: ids }),
+      }));
+      if (!result.canEdit || result.selectedIds.length !== ids.length || ids.some(id => !result.selectedIds.includes(id))) {
+        throw new Error("Saved Vrbo recipients not confirmed");
+      }
+      setNotice(result);
+      setIds(result.selectedIds);
+      setSaved(true);
+    } catch {
+      setNotice(undefined);
+      setError(true);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  return <section aria-labelledby="vrbo-contact-notice-heading" style={{
+    border: "1px solid #e5e7eb", borderRadius: 16, padding: 16, background: "#fff",
+  }}>
+    <h2 id="vrbo-contact-notice-heading" style={{ fontSize: 18, marginTop: 0 }}>
+      {tr("Vrbo reservation alerts", "Avisos de reservas de Vrbo")}
+    </h2>
+    <p>{tr("If guest contact information is missing, Admin 1 is the default recipient. Saving preferences does not turn on email delivery.",
+      "Si faltan datos del huésped, Admin 1 es el destinatario por defecto. Guardar las preferencias no activa el envío de correos.")}</p>
+    {error ? <div role="alert">
+      <p>{tr("The settings could not be confirmed.", "No se pudo confirmar la configuración.")}</p>
+      <button type="button" onClick={() => setReload(n => n + 1)}>{tr("Reload settings", "Recargar configuración")}</button>
+    </div> : !notice && <p role="status">{tr("Loading alert settings…", "Cargando la configuración de avisos…")}</p>}
+    {notice?.status === "NO_ELIGIBLE_RECIPIENT" && <p role="status">{tr(
+      "No eligible recipient. The alert remains available in the dashboard.",
+      "No hay destinatarios aptos. El aviso sigue disponible en el panel.")}</p>}
+    {notice?.unavailableSelection && <p role="status">{tr(
+      "A previously selected recipient is no longer eligible. Admin 1 can review this selection.",
+      "Un destinatario seleccionado ya no está disponible. Admin 1 puede revisar la selección.")}</p>}
+    {notice && !notice.canEdit && <p>{tr("Only Admin 1 can change recipients.", "Solo Admin 1 puede cambiar los destinatarios.")}</p>}
+    {notice?.canEdit && <form onSubmit={save}>
+      <fieldset disabled={busy}>
+        <legend>{tr("Who should receive the email?", "¿Quién debe recibir el correo?")}</legend>
+        {notice.eligible.map(user => <label key={user.id} style={{ display: "block", margin: "8px 0" }}>
+          <input type="checkbox" checked={ids.includes(user.id)} onChange={() => toggle(user.id)} />
+          {" "}{user.fullName || user.email}{user.id === first ? " (Admin 1)" : ""}
+        </label>)}
+        <p>{tr("Choose Admin 1, one other administrator, or both.", "Elige a Admin 1, a otro administrador o a ambos.")}</p>
+      </fieldset>
+      <button type="submit" disabled={!valid || busy}>{tr("Save recipients", "Guardar destinatarios")}</button>
+      {saved && <p role="status">{tr("Recipients saved. No email was sent.", "Destinatarios guardados. No se envió ningún correo.")}</p>}
+    </form>}
+  </section>;
+}
+
+function LegacyVrboContactNoticeCard({ users }: { users: TeamUser[] }) {
   const es = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("es");
   const tr = (en: string, spanish: string) => es ? spanish : en;
   const [notice, setNotice] = useState<VrboContactNotice>();

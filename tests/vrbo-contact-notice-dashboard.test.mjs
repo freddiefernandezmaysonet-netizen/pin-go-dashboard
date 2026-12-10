@@ -25,7 +25,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 const find = (el, text) => Array.from(el.querySelectorAll("button")).find(b => b.textContent === text);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-async function runUI(language, respond, assertUI, users = []) {
+async function runUI(language, respond, assertUI, users = [], useNewPolicy = false) {
   const dom = new JSDOM("<!doctype html><div id='root'></div>", { url: "https://app.fixture.invalid" });
   Object.defineProperty(dom.window.navigator, "language", { value: language });
   const requests = [];
@@ -37,7 +37,8 @@ async function runUI(language, respond, assertUI, users = []) {
       assert.equal(url.origin, "https://api.fixture.invalid");
       assert.equal(init.credentials, "include");
       if (url.pathname === "/api/team/users") return json({ ok: true, users });
-      assert.ok(["/api/team/vrbo-contact-notice", "/api/team/vrbo-contact-notice-owner"].includes(url.pathname));
+      if (url.pathname === "/api/team/vrbo-contact-notice-policy" && !useNewPolicy) return json({ok:true,available:false});
+      assert.ok(["/api/team/vrbo-contact-notice", "/api/team/vrbo-contact-notice-owner", "/api/team/vrbo-contact-notice-policy"].includes(url.pathname));
       const method = init.method ?? "GET";
       const body = init.body ? JSON.parse(init.body) : undefined;
       requests.push({ method, body });
@@ -152,4 +153,33 @@ test("Team disables deactivation for the protected original without removing nor
       assert.equal(find(protectedRow,"Cuenta original protegida en Equipo").disabled,true);
       assert.equal(find(regularRow,"Deactivate").disabled,false);
     },[teamUser("fixture-original",true),teamUser("fixture-newer",false)]);
+});
+
+test("Admin 1 starts selected; another or both can be saved without sending", async () => {
+  const principal = { id: "primary", email: "primary@example.invalid", fullName: "Principal" };
+  const value = selectedIds => ({ok:true, available:true, status:"READY", canEdit:true,
+    adminOneId:principal.id, selectedIds, eligible:[principal,extra], defaultSelection:false, unavailableSelection:false});
+  await runUI("es-PR",(method,body)=>json(method==="PUT" ? value(body.recipientIds)
+    : {...value([principal.id]),defaultSelection:true}),async ({card,click,requests})=>{
+    const boxes = [...card.querySelectorAll("input[type=checkbox]")];
+    assert.equal(boxes.length,2);
+    assert.deepEqual(boxes.map(b=>b.checked),[true,false]);
+    await click(boxes[1]);
+    await click(find(card,"Guardar destinatarios"));
+    assert.match(card.textContent,/No se envió ningún correo/);
+    await click(boxes[0]);
+    await click(find(card,"Guardar destinatarios"));
+    assert.deepEqual(requests.filter(r=>r.method==="PUT").map(r=>r.body),[
+      {recipientIds:[principal.id,extra.id]}, {recipientIds:[extra.id]},
+    ]);
+  },[],true);
+});
+
+test("A non-primary administrator cannot edit or see recipient choices in the new panel", async () => {
+  await runUI("en-US",()=>json({ok:true,available:true,status:"READY",canEdit:false,
+    selectedIds:[],eligible:[],defaultSelection:true,unavailableSelection:false}),({card,requests})=>{
+    assert.equal(card.querySelector("form"),null);
+    assert.match(card.textContent,/Only Admin 1/);
+    assert.ok(requests.every(r=>r.method==="GET"));
+  },[],true);
 });
