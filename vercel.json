@@ -20,7 +20,8 @@
       "agent/property-calendar-responsive-v1": false,
       "fix/stay-restrictions-iphone-date-width": false,
       "agent/host-calendar-v1": false,
-      "codex/vrbo-contact-notice-dashboard-1208": false
+      "codex/vrbo-contact-notice-dashboard-1208": false,
+      "codex/vrbo-tenant-admin1-dashboard-1210": false
     }
   },
   "headers": [

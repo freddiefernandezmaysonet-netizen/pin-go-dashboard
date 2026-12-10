@@ -25,7 +25,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 const find = (el, text) => Array.from(el.querySelectorAll("button")).find(b => b.textContent === text);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-async function runUI(language, respond, assertUI) {
+async function runUI(language, respond, assertUI, users = []) {
   const dom = new JSDOM("<!doctype html><div id='root'></div>", { url: "https://app.fixture.invalid" });
   Object.defineProperty(dom.window.navigator, "language", { value: language });
   const requests = [];
@@ -36,8 +36,8 @@ async function runUI(language, respond, assertUI) {
       const url = new URL(rawUrl);
       assert.equal(url.origin, "https://api.fixture.invalid");
       assert.equal(init.credentials, "include");
-      if (url.pathname === "/api/team/users") return json({ ok: true, users: [] });
-      assert.equal(url.pathname, "/api/team/vrbo-contact-notice");
+      if (url.pathname === "/api/team/users") return json({ ok: true, users });
+      assert.ok(["/api/team/vrbo-contact-notice", "/api/team/vrbo-contact-notice-owner"].includes(url.pathname));
       const method = init.method ?? "GET";
       const body = init.body ? JSON.parse(init.body) : undefined;
       requests.push({ method, body });
@@ -58,7 +58,7 @@ async function runUI(language, respond, assertUI) {
       assert.ok(input);
       await update(() => { input.value = id; input.dispatchEvent(new dom.window.Event("change",{bubbles:true})); });
     };
-    await assertUI({card,click,select,requests});
+    await assertUI({card,click,select,requests,document:dom.window.document});
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
@@ -122,4 +122,34 @@ test("an uncertain save requires reload before another attempt and reads persist
     assert.equal(card.querySelector("select").value,extra.id);
     assert.equal(requests.filter(r=>r.method==="PUT").length,1);
   });
+});
+
+test("Admin 1 can designate a local Admin 2 without opting into email; other admins cannot see the control", async () => {
+  const unassigned = {ok:true,status:"OWNER_REQUIRED",canEdit:false,selectedIds:[],eligible:[]};
+  await runUI("es-PR",()=>json(unassigned),({card})=>assert.equal(card.querySelector("#vrbo-initial-owner"),null));
+  await runUI("es-PR",(method,body)=>json(method==="PUT"
+    ? { ...unassigned,status:"READY",designatedOwnerId:body.ownerId }
+    : { ...unassigned,initialOwnerChoices:[extra] }), async ({card,click,select,requests})=>{
+    await select(extra.id);
+    await click(find(card,"Revisar designación"));
+    assert.equal(requests.filter(v=>v.method==="PUT").length,0);
+    await click(find(card,"Confirmar designación"));
+    assert.deepEqual(requests.filter(v=>v.method==="PUT").map(v=>v.body),[{ownerId:extra.id}]);
+    assert.match(card.textContent,/Titular designado. No se envió ningún correo/);
+    assert.equal(card.querySelector("#vrbo-initial-owner"),null);
+  });
+});
+
+test("Team disables deactivation for the protected original without removing normal controls", async () => {
+  const teamUser=(id, protectedAccount)=>({
+    id,email:id+"@example.invalid",fullName:id,role:"ADMIN",isActive:true,
+    lastLoginAt:null,createdAt:"2026-01-01T00:00:00Z",updatedAt:"2026-01-01T00:00:00Z",deactivationProtected:protectedAccount,
+  });
+  await runUI("es-PR",()=>json({ok:true,status:"OWNER_REQUIRED",canEdit:false,selectedIds:[],eligible:[]}),
+    ({document})=>{
+      const protectedRow=[...document.querySelectorAll("tbody tr")].find(r=>r.textContent.includes("fixture-original"));
+      const regularRow=[...document.querySelectorAll("tbody tr")].find(r=>r.textContent.includes("fixture-newer"));
+      assert.equal(find(protectedRow,"Cuenta original protegida en Equipo").disabled,true);
+      assert.equal(find(regularRow,"Deactivate").disabled,false);
+    },[teamUser("fixture-original",true),teamUser("fixture-newer",false)]);
 });

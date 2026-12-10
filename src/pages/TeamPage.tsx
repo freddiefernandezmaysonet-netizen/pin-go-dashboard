@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type TeamRole = "ADMIN" | "MEMBER" | "ORG_ADMIN" | "PLATFORM_ADMIN";
 
@@ -8,6 +8,7 @@ type TeamUser = {
   fullName: string | null;
   role: TeamRole;
   isActive: boolean;
+  deactivationProtected?: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -43,8 +44,11 @@ type VrboContactNotice = {
   status: "OWNER_REQUIRED" | "READY";
   canEdit: boolean;
   selectedIds: string[];
-  eligible: { id: string; email: string; fullName: string | null }[];
+  eligible: VrboAdminChoice[];
+  initialOwnerChoices?: VrboAdminChoice[];
 };
+
+type VrboAdminChoice = { id: string; email: string; fullName: string | null };
 
 const VRBO_CONTACT_NOTICE_PATH = "/api/team/vrbo-contact-notice";
 
@@ -63,6 +67,12 @@ function readVrboContactNotice(value: unknown): VrboContactNotice {
       data.selectedIds.some(id => typeof id !== "string" || !data.eligible?.some(user => user.id === id))) {
     throw new Error("Invalid Vrbo recipient selection");
   }
+  if (data.initialOwnerChoices !== undefined && (data.status !== "OWNER_REQUIRED"
+      || !Array.isArray(data.initialOwnerChoices) || data.initialOwnerChoices.some(user =>
+        !user || typeof user.id !== "string" || !user.id || typeof user.email !== "string"
+        || (user.fullName !== null && typeof user.fullName !== "string")))) {
+    throw new Error("Invalid initial Vrbo designation");
+  }
   return data as VrboContactNotice;
 }
 
@@ -75,12 +85,20 @@ function VrboContactNoticeCard({ users }: { users: TeamUser[] }) {
   const [error, setError] = useState<"LOAD" | "SAVE" | null>(null);
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
+  const [initialId, setInitialId] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [designated, setDesignated] = useState(false);
+  const submitting = useRef(false);
+  const initial = notice?.initialOwnerChoices?.find(user => user.id === initialId);
 
   useEffect(() => {
     let active = true;
     setError(null);
     setNotice(undefined);
     setSaved(false);
+    setInitialId("");
+    setConfirm(false);
+    setDesignated(false);
     api<unknown>(VRBO_CONTACT_NOTICE_PATH).then(readVrboContactNotice).then(result => {
       if (!active) return;
       setNotice(result);
@@ -110,6 +128,33 @@ function VrboContactNoticeCard({ users }: { users: TeamUser[] }) {
     }
   }
 
+  async function designate() {
+    if (!initial || !confirm || busy || submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setError(null);
+    setConfirm(false);
+    try {
+      const raw = await api<unknown>(VRBO_CONTACT_NOTICE_PATH + "-owner", {
+        method: "PUT", body: JSON.stringify({ ownerId: initial.id }),
+      });
+      const result = readVrboContactNotice(raw);
+      if ((raw as { designatedOwnerId?: string }).designatedOwnerId !== initial.id || result.status !== "READY") {
+        throw new Error("Designation not confirmed");
+      }
+      setNotice(result);
+      setSelected(result.selectedIds[0] ?? "");
+      setInitialId("");
+      setDesignated(true);
+    } catch {
+      setNotice(undefined);
+      setError("SAVE");
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
   return (
     <section aria-labelledby="vrbo-contact-notice-heading" style={{
       border: "1px solid #e5e7eb", borderRadius: 16, padding: 16, background: "#fff",
@@ -130,6 +175,26 @@ function VrboContactNoticeCard({ users }: { users: TeamUser[] }) {
       {notice?.status === "OWNER_REQUIRED" && <p role="status">{tr(
         "A designated administrator is required before email recipients can be configured.",
         "Falta designar un administrador titular para configurar los destinatarios.")}</p>}
+      {!!notice?.initialOwnerChoices?.length && <div>
+        <label htmlFor="vrbo-initial-owner">{tr("Designated administrator", "Administrador titular")}</label>
+        {" "}<select id="vrbo-initial-owner" value={initialId} disabled={busy || confirm}
+          onChange={event => setInitialId(event.target.value)}>
+          <option value="">{tr("Choose one", "Selecciona uno")}</option>
+          {notice.initialOwnerChoices.map(user => <option key={user.id} value={user.id}>
+            {user.fullName ? `${user.fullName} (${user.email})` : user.email}
+          </option>)}
+        </select>
+        {!confirm && <button type="button" disabled={busy || !initial} onClick={() => setConfirm(true)}>
+          {tr("Review designation", "Revisar designación")}</button>}
+        {confirm && initial && <div role="group" aria-label={tr("Confirm the administrator", "Confirmar al administrador")}>
+          <p>{tr("Designate", "Designar a")} <strong>{initial.fullName ?? initial.email}</strong></p>
+          <button type="button" disabled={busy} onClick={() => { void designate(); }}>
+            {tr("Confirm designation", "Confirmar designación")}</button>
+          {" "}<button type="button" disabled={busy} onClick={() => setConfirm(false)}>{tr("Cancel", "Cancelar")}</button>
+        </div>}
+      </div>}
+      {designated && <p role="status">{tr("Administrator designated. No email was sent.",
+        "Titular designado. No se envió ningún correo.")}</p>}
       {notice?.status === "READY" && !notice.canEdit && <p role="status">{tr(
         "Email recipients are configured. Only the designated administrator can change them.",
         "Los destinatarios están configurados. Solo el administrador titular puede cambiarlos.")}</p>}
@@ -310,7 +375,10 @@ export default function TeamPage() {
     }
   }
 
+  const spanishTeam = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("es");
+  const protectedLabel = spanishTeam ? "Cuenta original protegida en Equipo" : "Original account protected in Team";
   async function toggleUser(user: TeamUser) {
+    if (user.isActive && user.deactivationProtected) return;
     setSaving(true);
     setErr(null);
     setSuccess(null);
@@ -331,7 +399,8 @@ export default function TeamPage() {
 
       await loadUsers();
     } catch (e: any) {
-      setErr(String(e?.message ?? e));
+      const message = String(e?.message ?? e);
+      setErr(message === "TEAM_ADMIN_ONE_CANNOT_DEACTIVATE" ? protectedLabel : message);
     } finally {
       setSaving(false);
     }
@@ -755,7 +824,8 @@ export default function TeamPage() {
 
                           <button
                             onClick={() => toggleUser(user)}
-                            disabled={saving}
+                            disabled={saving || (user.isActive && user.deactivationProtected)}
+                            title={user.isActive && user.deactivationProtected ? protectedLabel : undefined}
                             style={{
                               padding: "8px 10px",
                               borderRadius: 10,
@@ -774,9 +844,8 @@ export default function TeamPage() {
                               fontWeight: 700,
                             }}
                           >
-                            {user.isActive
-                              ? "Deactivate"
-                              : "Activate"}
+                            {user.isActive && user.deactivationProtected
+                              ? protectedLabel : user.isActive ? "Deactivate" : "Activate"}
                           </button>
                         </div>
                       </td>
