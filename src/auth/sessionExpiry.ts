@@ -29,19 +29,22 @@ export function sessionNoticeFromSearch(search: string): string | null {
   return null;
 }
 
-// Only a canonical incident detail path may survive authentication. This is
+// Only canonical incident and reservation detail paths survive authentication. This is
 // navigation context, never authorization; the destination rechecks access.
-export function incidentReturnPath(value: unknown): string | null {
-  return typeof value === "string" && /^\/pin-ai\/incidents\/GI-[A-F0-9]{12}$/.test(value)
+function protectedReturnPath(value: unknown): string | null {
+  return typeof value === "string" && (
+    /^\/pin-ai\/incidents\/GI-[A-F0-9]{12}(?![\s\S])/.test(value) ||
+    /^\/reservations\/c[a-z0-9]{24}(?![\s\S])/.test(value)
+  )
     ? value : null;
 }
 
-export function incidentLoginPath(loginPath: string, pathname: string): string {
-  const destination = incidentReturnPath(pathname);
+export function protectedLoginPath(loginPath: string, pathname: string): string {
+  const destination = protectedReturnPath(pathname);
   return destination ? `${loginPath}${loginPath.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(destination)}` : loginPath;
 }
 
-export function incidentReturnFromSearch(search: string): string | null {
+export function protectedReturnFromSearch(search: string): string | null {
   const values = new URLSearchParams(search).getAll("returnTo");
-  return values.length === 1 ? incidentReturnPath(values[0]) : null;
+  return values.length === 1 ? protectedReturnPath(values[0]) : null;
 }

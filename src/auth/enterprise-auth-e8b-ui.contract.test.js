@@ -54,7 +54,7 @@ test("E8B UI preserves the certified MFA flow", () => {
   assert.match(authApi, /\/auth\/mfa\/resend/);
 });
 
-// Incident return integration coverage within the certified auth surface.
+// Protected link return integration coverage within the certified auth surface.
 {
 
 const { readFileSync } = await import("node:fs");
@@ -76,26 +76,51 @@ function compile(path, imports = {}) {
 const helperUrl = compile("./sessionExpiry.ts");
 const helper = await import(helperUrl);
 const destination = "/pin-ai/incidents/GI-012345ABCDEF";
-test("only exact incident destinations survive login; duplicate and external targets are rejected", () => {
-  assert.equal(helper.incidentReturnFromSearch(`?returnTo=${encodeURIComponent(destination)}`), destination);
-  assert.equal(helper.incidentLoginPath("/login?reason=session_expired", destination), `/login?reason=session_expired&returnTo=${encodeURIComponent(destination)}`);
-  for (const bad of ["https://evil.test", "//evil.test", "/overview", `${destination}?x=1`, `${destination}#x`, `${destination}/..`, "/pin-ai/incidents/GI-INVALID", "%2Fpin-ai%2Fincidents%2FGI-012345ABCDEF"]) {
-    assert.equal(helper.incidentReturnFromSearch(`?returnTo=${encodeURIComponent(bad)}`), null);
+const reservation = "/reservations/cmxddqkpq0000oajy55fxfyui";
+test("only exact incident and reservation destinations survive login; duplicate and external targets are rejected", () => {
+  assert.equal(helper.protectedReturnFromSearch(`?returnTo=${encodeURIComponent(destination)}`), destination);
+  assert.equal(helper.protectedLoginPath("/login?reason=session_expired", destination), `/login?reason=session_expired&returnTo=${encodeURIComponent(destination)}`);
+  for (const base of ["/login", "/login?reason=session_expired"]) {
+    assert.equal(helper.protectedReturnFromSearch(new URL(helper.protectedLoginPath(base, reservation), "https://fixture.invalid").search), reservation);
   }
-  assert.equal(helper.incidentReturnFromSearch(`?returnTo=${destination}&returnTo=${destination}`), null);
-  assert.equal(helper.incidentLoginPath("/login", "/overview"), "/login");
+  for (const bad of [`${reservation}\n`, `${reservation}?x=1`, `${reservation}#x`, `${reservation}/edit`, "/reservations/000086", `/reservations/%63${reservation.slice(15)}`,"https://evil.test", "//evil.test", "/overview", `${destination}?x=1`, `${destination}#x`, `${destination}/..`, "/pin-ai/incidents/GI-INVALID", "%2Fpin-ai%2Fincidents%2FGI-012345ABCDEF"]) {
+    assert.equal(helper.protectedReturnFromSearch(`?returnTo=${encodeURIComponent(bad)}`), null);
+  }
+  assert.equal(helper.protectedReturnFromSearch(`?returnTo=${destination}&returnTo=${destination}`), null);
+  assert.equal(helper.protectedLoginPath("/login", "/overview"), "/login");
 });
-const bridgeUrl = data(`export const state = { search: '', mfa: false, fail: false, navigation: [], refreshes: 0, propertyReads: 0, role: 'ORG_ADMIN' };`);
+const bridgeUrl = data(`export const state = { search: '', pathname: "", sessionError: null, mfa: false, fail: false, navigation: [], refreshes: 0, propertyReads: 0, role: 'ORG_ADMIN' };`);
 const { state } = await import(bridgeUrl);
-const router = data(`import {state} from ${JSON.stringify(bridgeUrl)}; export const useNavigate=()=> (...args)=>state.navigation.push(args); export const useLocation=()=>({search:state.search}); export const Link=()=>null;`);
-const api = data(`import {state} from ${JSON.stringify(bridgeUrl)}; export async function login(){ if(state.fail) throw Error('bad'); return state.mfa ? {mfaRequired:true,challengeToken:'synthetic',destination:'test',expiresAt:new Date(Date.now()+300000).toISOString(),resendAfterSeconds:30} : {ok:true,user:{id:"user",orgId:"org",email:"a@example.com",role:state.role}}; } export async function verifyLoginMfa(){if(state.fail)throw Error('MFA_INVALID_CODE');return {ok:true,user:{id:"user",orgId:"org",email:"a@example.com",role:state.role}};} export async function resendLoginMfa(){throw Error('unused');}`);
-const auth = data(`import {state} from ${JSON.stringify(bridgeUrl)}; export const useAuth=()=>({refresh:async()=>{state.refreshes++;}});`);
+const router = data(`import {state} from ${JSON.stringify(bridgeUrl)}; export const useNavigate=()=> (...args)=>state.navigation.push(args); export const useLocation=()=>({search:state.search, pathname:state.pathname}); export const Link=()=>null; export function Navigate(p) {state.navigation.push([p.to,{replace:p.replace}]); return null;}`);
+const api = data(`import {state} from ${JSON.stringify(bridgeUrl)}; export async function login(){ if(state.fail) throw Error('bad'); return state.mfa ? {mfaRequired:true,challengeToken:'synthetic',destination:'test',expiresAt:new Date(Date.now()+300000).toISOString(),resendAfterSeconds:30} : {ok:true,user:{id:"user",orgId:"org",email:"a@example.com",role:state.role}}; } export async function verifyLoginMfa(){if(state.fail)throw Error('MFA_INVALID_CODE');return {ok:true,user:{id:"user",orgId:"org",email:"a@example.com",role:state.role}};} export async function resendLoginMfa(){throw Error('unused');} export async function logout(){throw Error('unused');}`);
+const auth = data(`import {state} from ${JSON.stringify(bridgeUrl)}; export const useAuth=()=>({loading:false,user:null,sessionError:state.sessionError,refresh:async()=>{state.refreshes++;}});`);
 const properties = data(`import {state} from ${JSON.stringify(bridgeUrl)}; export async function fetchProperties(){state.propertyReads++;return {items:[{}]};}`);
 const brand = data(`export const useBrand=()=>({brand:{kind:'PIN_GO',displayName:'Pin&Go'},isCustomBrand:false});`);
 const { default: Login } = await import(compile("../pages/LoginPage.tsx", { "react-router-dom":router, "../api/auth":api, "../api/properties":properties,
   "../auth/loginError":compile("./loginError.ts"), "../auth/AuthProvider":auth, "../auth/sessionExpiry":compile("./sessionExpiry.ts"), "../branding/BrandProvider":brand }));
-test("actual login and MFA preserve incident destination, and failures never navigate", async () => {
-  for (const mfa of [false, true]) {
+const { RequireAuth } = await import(compile("./RequireAuth.tsx", { "react-router-dom":router, "../api/auth":api,
+  "./AuthProvider":auth, "./sessionExpiry":helperUrl, "../branding/BrandProvider":brand }));
+
+test("opening the reservation link signed out or expired goes to login with only the reservation pathname", async () => {
+  for (const [error, reason] of [[null, null], ["SESSION_EXPIRED", "session_expired"]]) {
+    Object.assign(state, { pathname:reservation, search:"?discard=this", sessionError:error, navigation:[] });
+    const el=document.createElement("div");document.body.append(el);const root=createRoot(el);
+    try {
+      await act(async()=>root.render(createElement(RequireAuth, {children:createElement("p",null,"private reservation")})));
+      assert.equal(el.textContent,"");
+      assert.equal(state.navigation.length,1);
+      const [target, options]=state.navigation[0];
+      const url=new URL(target, "https://synthetic.test");
+      assert.equal(url.pathname,"/login");
+      assert.deepEqual(options,{replace:true});
+      assert.equal(url.searchParams.get("returnTo"),reservation);
+      assert.equal(url.searchParams.get("reason"),reason);
+      assert.equal(url.searchParams.has("discard"),false);
+    } finally {await act(async()=>root.unmount());el.remove();}
+  }
+});
+test("actual login and MFA preserve incident and reservation destinations, and failures never navigate", async () => {
+  for (const destination of ["/pin-ai/incidents/GI-012345ABCDEF", reservation]) for (const mfa of [false, true]) {
     Object.assign(state, { role:"ORG_ADMIN", search:`?returnTo=${encodeURIComponent(destination)}`,mfa,fail:false,navigation:[],refreshes:0,propertyReads:0 });
     const el=document.createElement('div');document.body.append(el);const root=createRoot(el);
     try {
@@ -115,8 +140,8 @@ test("actual login and MFA preserve incident destination, and failures never nav
   }
 });
 
-test("cleaner login ignores host incident destination and never fetches properties", async () => {
-  Object.assign(state,{role:"CLEANER",search:`?returnTo=${encodeURIComponent(destination)}`,mfa:false,fail:false,navigation:[],refreshes:0,propertyReads:0});
+test("cleaner login ignores host reservation destination and never fetches properties", async () => {
+  Object.assign(state,{role:"CLEANER",search:`?returnTo=${encodeURIComponent(reservation)}`,mfa:false,fail:false,navigation:[],refreshes:0,propertyReads:0});
   const el=document.createElement('div');document.body.append(el);const root=createRoot(el);
   try {
     await act(async()=>root.render(createElement(Login)));

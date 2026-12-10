@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { logout } from "../api/auth";
-import { incidentLoginPath, loginPathForSessionError } from "./sessionExpiry";
+import { protectedLoginPath, loginPathForSessionError } from "./sessionExpiry";
 import { useBrand } from "../branding/BrandProvider";
 import { useAuth } from "./AuthProvider";
 
@@ -120,7 +120,7 @@ export function RequireAuth({ children }: { children: ReactElement }) {
   if (!user) {
     return (
       <Navigate
-        to={incidentLoginPath(loginPathForSessionError(sessionError) ?? "/login", location.pathname)}
+        to={protectedLoginPath(loginPathForSessionError(sessionError) ?? "/login", location.pathname)}
         replace
       />
     );

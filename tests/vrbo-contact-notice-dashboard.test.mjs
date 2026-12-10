@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import path from "node:path";
+import { after, test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { JSDOM } from "jsdom";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+
+const dir = await mkdtemp(path.join(process.cwd(), ".vrbo-card-test-"));
+after(async () => rm(dir, { recursive: true, force: true }));
+const outfile = path.join(dir, "team.mjs");
+await build({
+  entryPoints: ["src/pages/TeamPage.tsx"], outfile, bundle: true,
+  jsx: "automatic", format: "esm", platform: "node", packages: "external",
+  define: { "import.meta.env.VITE_API_BASE": JSON.stringify("https://api.fixture.invalid") },
+});
+const { default: TeamPage } = await import(pathToFileURL(outfile).href);
+const extra = { id: "admin-fixture", email: "admin@example.invalid", fullName: "Admin Fixture" };
+const ready = (ids = []) => ({ ok: true, status: "READY", canEdit: true, eligible: [extra], selectedIds: ids });
+const json = (body, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { "content-type": "application/json" },
+});
+const find = (el, text) => Array.from(el.querySelectorAll("button")).find(b => b.textContent === text);
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+async function runUI(language, respond, assertUI) {
+  const dom = new JSDOM("<!doctype html><div id='root'></div>", { url: "https://app.fixture.invalid" });
+  Object.defineProperty(dom.window.navigator, "language", { value: language });
+  const requests = [];
+  const globals = {
+    window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+    IS_REACT_ACT_ENVIRONMENT: true,
+    fetch: async (rawUrl, init) => {
+      const url = new URL(rawUrl);
+      assert.equal(url.origin, "https://api.fixture.invalid");
+      assert.equal(init.credentials, "include");
+      if (url.pathname === "/api/team/users") return json({ ok: true, users: [] });
+      assert.equal(url.pathname, "/api/team/vrbo-contact-notice");
+      const method = init.method ?? "GET";
+      const body = init.body ? JSON.parse(init.body) : undefined;
+      requests.push({ method, body });
+      return respond(method, body, requests);
+    },
+  };
+  const before = Object.fromEntries(Object.keys(globals).map(k => [k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+  for (const [k,v] of Object.entries(globals)) Object.defineProperty(globalThis,k,{value:v,configurable:true,writable:true});
+  const root = createRoot(dom.window.document.getElementById("root"));
+  const update = async f => { await act(async () => { f(); await tick(); }); };
+  try {
+    await update(() => root.render(React.createElement(TeamPage)));
+    await update(() => {});
+    const card = dom.window.document.querySelector("section[aria-labelledby='vrbo-contact-notice-heading']");
+    const click = async button => { assert.ok(button); await update(() => button.click()); };
+    const select = async id => {
+      const input = card.querySelector("select");
+      assert.ok(input);
+      await update(() => { input.value = id; input.dispatchEvent(new dom.window.Event("change",{bubbles:true})); });
+    };
+    await assertUI({card,click,select,requests});
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+    for (const [k,v] of Object.entries(before)) {
+      if (v) Object.defineProperty(globalThis,k,v);
+      else delete globalThis[k];
+    }
+  }
+}
+
+test("Spanish titular can save one additional administrator and clear it without activating email", async () => {
+  await runUI("es-PR",(method,body)=>json(ready(method === "PUT" ? body.recipientIds : [])),async ({card,click,select,requests})=>{
+    assert.match(card.textContent,/Guardar destinatarios no activa el envío/);
+    assert.equal(card.querySelectorAll("select").length,1);
+    assert.equal(card.querySelector("select").multiple,false);
+    await select(extra.id);
+    await click(find(card,"Guardar destinatarios"));
+    assert.match(card.textContent,/Destinatarios guardados/);
+    await select("");
+    await click(find(card,"Guardar destinatarios"));
+    assert.deepEqual(requests.filter(r=>r.method==="PUT").map(r=>r.body),[{recipientIds:[extra.id]},{recipientIds:[]}]);
+    assert.match(card.textContent,/Guardar destinatarios no activa el envío/);
+  });
+});
+test("escalated ownership or a different administrator never exposes edit choices", async () => {
+  for (const status of ["OWNER_REQUIRED","READY"]) {
+    await runUI("en-US",()=>json({ok:true,status,canEdit:false,selectedIds:[],eligible:[]}),({card,requests})=>{
+      assert.equal(card.querySelector("form"),null);
+      assert.match(card.textContent,status==="READY"? /Only the designated administrator/ : /administrator is required/);
+      assert.doesNotMatch(card.textContent,/admin@example.invalid/);
+      assert.ok(requests.every(r=>r.method==="GET"));
+    });
+  }
+});
+test("old API and invalid payloads have no save action or delivery claim", async () => {
+  for (const reply of [
+    ()=>json({ok:false},404),
+    ()=>new Response("<html>fallback</html>",{headers:{"content-type":"text/html"}}),
+    ()=>json({ok:true}),
+    ()=>json({...ready(),selectedIds:["different-organization"]}),
+    ()=>json({...ready(),status:"OWNER_REQUIRED"}),
+  ]) {
+    await runUI("en-US",reply,({card})=>{
+      assert.match(card.textContent,/settings are unavailable/);
+      assert.match(card.textContent,/does not activate email delivery/);
+      assert.equal(card.querySelector("form"),null);
+    });
+  }
+});
+test("an uncertain save requires reload before another attempt and reads persisted state", async () => {
+  let saved = [];
+  await runUI("es-PR",(method,body)=>{
+    if (method==="PUT") { saved=body.recipientIds; return json({ok:false},503); }
+    return json(ready(saved));
+  },async ({card,click,select,requests})=>{
+    await select(extra.id);
+    await click(find(card,"Guardar destinatarios"));
+    assert.match(card.textContent,/No se pudo confirmar el guardado/);
+    assert.equal(card.querySelector("form"),null);
+    await click(find(card,"Recargar configuración"));
+    assert.equal(card.querySelector("select").value,extra.id);
+    assert.equal(requests.filter(r=>r.method==="PUT").length,1);
+  });
+});

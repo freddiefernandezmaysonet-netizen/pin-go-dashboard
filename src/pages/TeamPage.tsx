@@ -38,6 +38,127 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+type VrboContactNotice = {
+  ok: true;
+  status: "OWNER_REQUIRED" | "READY";
+  canEdit: boolean;
+  selectedIds: string[];
+  eligible: { id: string; email: string; fullName: string | null }[];
+};
+
+const VRBO_CONTACT_NOTICE_PATH = "/api/team/vrbo-contact-notice";
+
+function readVrboContactNotice(value: unknown): VrboContactNotice {
+  if (!value || typeof value !== "object") throw new Error("Invalid Vrbo settings");
+  const data = value as Partial<VrboContactNotice>;
+  if (data.ok !== true || (data.status !== "OWNER_REQUIRED" && data.status !== "READY") ||
+      typeof data.canEdit !== "boolean" || !Array.isArray(data.selectedIds) || data.selectedIds.length > 1 ||
+      !Array.isArray(data.eligible)) throw new Error("Invalid Vrbo settings");
+  if (data.eligible.some(user => !user || typeof user.id !== "string" || !user.id ||
+    typeof user.email !== "string" || (user.fullName !== null && typeof user.fullName !== "string"))) {
+    throw new Error("Invalid Vrbo recipients");
+  }
+  if ((!data.canEdit && (data.eligible.length || data.selectedIds.length)) ||
+      (data.canEdit && data.status !== "READY") ||
+      data.selectedIds.some(id => typeof id !== "string" || !data.eligible?.some(user => user.id === id))) {
+    throw new Error("Invalid Vrbo recipient selection");
+  }
+  return data as VrboContactNotice;
+}
+
+function VrboContactNoticeCard({ users }: { users: TeamUser[] }) {
+  const es = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("es");
+  const tr = (en: string, spanish: string) => es ? spanish : en;
+  const [notice, setNotice] = useState<VrboContactNotice>();
+  const [selected, setSelected] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<"LOAD" | "SAVE" | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setError(null);
+    setNotice(undefined);
+    setSaved(false);
+    api<unknown>(VRBO_CONTACT_NOTICE_PATH).then(readVrboContactNotice).then(result => {
+      if (!active) return;
+      setNotice(result);
+      setSelected(result.selectedIds[0] ?? "");
+    }).catch(() => { if (active) setError("LOAD"); });
+    return () => { active = false; };
+  }, [reload, users]);
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!notice?.canEdit || busy || (selected && !notice.eligible.some(user => user.id === selected))) return;
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      const result = readVrboContactNotice(await api<unknown>(VRBO_CONTACT_NOTICE_PATH, {
+        method: "PUT", body: JSON.stringify({ recipientIds: selected ? [selected] : [] }),
+      }));
+      setNotice(result);
+      setSelected(result.selectedIds[0] ?? "");
+      setSaved(true);
+    } catch {
+      setNotice(undefined);
+      setError("SAVE");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="vrbo-contact-notice-heading" style={{
+      border: "1px solid #e5e7eb", borderRadius: 16, padding: 16, background: "#fff",
+    }}>
+      <h2 id="vrbo-contact-notice-heading" style={{ fontSize: 18, marginTop: 0 }}>
+        {tr("Vrbo reservation alerts", "Avisos de reservas de Vrbo")}
+      </h2>
+      <p>{tr("Choose who would receive an email if a Vrbo reservation is missing guest contact details and email delivery is enabled. Saving recipients does not activate email delivery.",
+        "Configura quién recibiría un correo si faltan datos del huésped en una reserva de Vrbo y el envío está habilitado. Guardar destinatarios no activa el envío.")}</p>
+      {error && <div role="alert">
+        <p>{error === "LOAD"
+          ? tr("Vrbo alert settings are unavailable.", "La configuración de avisos de Vrbo no está disponible.")
+          : tr("The save could not be confirmed. Reload the settings before trying again.",
+            "No se pudo confirmar el guardado. Recarga la configuración antes de volver a intentar.")}</p>
+        <button type="button" onClick={() => setReload(n => n + 1)}>{tr("Reload settings", "Recargar configuración")}</button>
+      </div>}
+      {!notice && !error && <p role="status">{tr("Loading alert settings…", "Cargando la configuración de avisos…")}</p>}
+      {notice?.status === "OWNER_REQUIRED" && <p role="status">{tr(
+        "A designated administrator is required before email recipients can be configured.",
+        "Falta designar un administrador titular para configurar los destinatarios.")}</p>}
+      {notice?.status === "READY" && !notice.canEdit && <p role="status">{tr(
+        "Email recipients are configured. Only the designated administrator can change them.",
+        "Los destinatarios están configurados. Solo el administrador titular puede cambiarlos.")}</p>}
+      {notice?.canEdit && (
+        <form onSubmit={save}>
+          <fieldset disabled={busy} style={{ border: 0, padding: 0, marginBottom: 12 }}>
+            <label htmlFor="vrbo-additional-recipient">{tr("Additional administrator (optional)", "Administrador adicional (opcional)")}</label>
+            <select id="vrbo-additional-recipient" value={selected} onChange={event => {
+              setSaved(false);
+              setSelected(event.target.value);
+            }} style={{ display: "block", marginTop: 8, maxWidth: "100%" }}>
+              <option value="">{tr("None (designated administrator only)", "Ninguno (solo el titular)")}</option>
+              {notice.eligible.map(user => (
+                <option key={user.id} value={user.id}>
+                  {user.fullName ? `${user.fullName} (${user.email})` : user.email}
+                </option>
+              ))}
+            </select>
+          </fieldset>
+          <button type="submit" disabled={busy} style={{ padding: "8px 12px" }}>
+            {busy ? tr("Saving…", "Guardando…") : tr("Save recipients", "Guardar destinatarios")}
+          </button>
+          {saved && <p role="status">{tr("Recipients saved.", "Destinatarios guardados.")}</p>}
+        </form>
+      )}
+    </section>
+  );
+}
+
 function fmt(d?: string | null) {
   if (!d) return "—";
 
@@ -249,6 +370,7 @@ export default function TeamPage() {
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
+      <VrboContactNoticeCard users={users} />
       <div
         style={{
           border: "1px solid #e5e7eb",
