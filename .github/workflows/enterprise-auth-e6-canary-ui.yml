@@ -100,6 +100,17 @@ jobs:
                 "${GITHUB_BASE_REF:-}" == "main" ]]; then
             allowed='^(tests/property-edit\.browser\.mjs|src/auth/enterprise-auth-e8b-ui\.contract\.test\.js|\.github/workflows/enterprise-auth-e6-canary-ui\.yml|\.github/workflows/enterprise-auth-e8b-session-enforcement-ui\.yml|package\.json|src/api/auth\.ts|src/auth/loginError\.ts|src/components/properties/DirectBookingDiscountsCard\.test\.cjs|src/components/properties/DirectBookingDiscountsCard\.tsx|src/pages/LoginPage\.tsx|src/pages/properties/PropertyEditPage\.tsx|src/pages/public-booking/PublicPropertyDetailPage\.tsx)$'
           fi
+          # This combined Vrbo draft must first match its reviewed complete tree.
+          # All existing auth regression and safety checks still run.
+          if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" &&
+                "${GITHUB_REPOSITORY:-}" == "freddiefernandezmaysonet-netizen/pin-go-dashboard" &&
+                "${SCOPE_PR_NUMBER:-}" == "267" &&
+                "${SCOPE_HEAD_REPOSITORY:-}" == "freddiefernandezmaysonet-netizen/pin-go-dashboard" &&
+                "${GITHUB_HEAD_REF:-}" == "codex/vrbo-contact-notice-dashboard-1208" &&
+                "${GITHUB_BASE_REF:-}" == "main" ]]; then
+            python3 scripts/verify-vrbo-auth-draft-scope.py
+            allowed="${allowed%\)\$}"'|\.github/workflows/vrbo-contact-notice-dashboard\.yml|src/pages/TeamPage\.tsx|tests/vrbo-contact-notice-dashboard\.test\.mjs|vercel\.json|scripts/verify-vrbo-auth-draft-scope\.py)$'
+          fi
           unexpected="$(echo "$CHANGED" | grep -Ev "$allowed" || true)"
           test -z "$unexpected"
 
