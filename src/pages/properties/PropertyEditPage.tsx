@@ -3560,7 +3560,8 @@ pricing: <>
       Occupancy Rule
     </div>
     <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-      Adjust prices based on upcoming occupancy.
+      Each night uses its calendar month’s occupancy (booked nights divided by all nights).
+      Adjustments only apply within the window, starting today in the property’s time zone.
     </div>
   </div>
 
@@ -3590,7 +3591,7 @@ pricing: <>
 
   <div style={responsiveGridStyle}>
     <div style={{ display: "grid", gap: 6 }}>
-      <div style={labelStyle}>Lookahead Window</div>
+      <div style={labelStyle}>Lookahead Window (days, including today)</div>
       <input
         type="number"
         min="1"
@@ -3608,7 +3609,7 @@ pricing: <>
     </div>
 
     <div style={{ display: "grid", gap: 6 }}>
-      <div style={labelStyle}>Low Occupancy Threshold (%)</div>
+      <div style={labelStyle}>Low Occupancy Threshold (≤ %)</div>
       <input
         type="number"
         step="0.01"
@@ -3644,7 +3645,7 @@ pricing: <>
     </div>
 
     <div style={{ display: "grid", gap: 6 }}>
-      <div style={labelStyle}>High Occupancy Threshold (%)</div>
+      <div style={labelStyle}>High Occupancy Threshold (≥ %)</div>
       <input
         type="number"
         step="0.01"
