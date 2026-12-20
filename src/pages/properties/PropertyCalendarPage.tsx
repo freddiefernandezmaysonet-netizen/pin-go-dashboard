@@ -467,7 +467,6 @@ function getSelectedPricingBreakdown() {
     : [];
 }
 
-const selectedOccupancy = getSelectedPricingBreakdown()[0]?.metadata?.occupancy;
 
  function getStatusForDay(day: Date) {
     const reservation = getReservationForDay(day);
@@ -1385,6 +1384,39 @@ const occupancySummary = useMemo(() => {
     occupancyPercent,
   };
 }, [visibleMonthDays, reservations, blockedDates]);
+
+// Show the same monthly count as the calendar. The pricing breakdown remains
+// authoritative for applied adjustments, including during a staged rollout.
+const selectedOccupancy = (() => {
+  const base = getSelectedPricingBreakdown()[0];
+  if (!selectedDay || !isSameMonth(selectedDay, month) || view === "actions" ||
+      !property?.dynamicPricingEnabled || !property.occupancyPricingEnabled ||
+      base?.rule !== "BASE_RATE") return null;
+  const windowDays = Number(property.occupancyLookaheadDays);
+  if (!Number.isInteger(windowDays) || windowDays < 1) return null;
+  const applied = getSelectedPricingBreakdown().some((step: any) =>
+    step.applied && ["OCCUPANCY_LOW_RULE", "OCCUPANCY_HIGH_RULE"].includes(step.rule)
+  );
+  const timestamp = new Date(base.timestamp);
+  let outside = false;
+  if (!applied && Number.isFinite(timestamp.getTime())) {
+    try {
+      const todayKey = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: property.timezone?.trim() || "America/Puerto_Rico",
+        year: "numeric", month: "2-digit", day: "2-digit",
+      }).format(timestamp);
+      const offset = (Date.parse(getDateKey(selectedDay)) - Date.parse(todayKey)) / 86400000;
+      outside = offset < 0 || offset >= windowDays;
+    } catch {
+      // A missing or invalid clock must not invent a reason for the rate.
+    }
+  }
+  return {
+    booked: occupancySummary.bookedDays, days: occupancySummary.totalDays,
+    percent: occupancySummary.occupancyPercent, applied, outside, windowDays,
+    low: property.occupancyLowThresholdPercent, high: property.occupancyHighThresholdPercent,
+  };
+})();
  
    async function handleApplyRate() {
     if (!id || !selectedRange.start) return;
@@ -2367,11 +2399,9 @@ paymentState: manualPaymentState,
                       selectedOccupancy.high != null && `High ≥ ${selectedOccupancy.high}%`,
                     ].filter(Boolean).join(" · ")}
                   </div>
-                  {!selectedOccupancy.inWindow ? (
+                  {selectedOccupancy.outside ? (
                     <div>Outside the {selectedOccupancy.windowDays}-day window. No occupancy adjustment.</div>
-                  ) : !getSelectedPricingBreakdown().some((step: any) =>
-                    step.applied && ["OCCUPANCY_LOW_RULE", "OCCUPANCY_HIGH_RULE"].includes(step.rule)
-                  ) && <div>No occupancy adjustment.</div>}
+                  ) : !selectedOccupancy.applied && <div>No occupancy adjustment.</div>}
                 </div>
               )}
 
