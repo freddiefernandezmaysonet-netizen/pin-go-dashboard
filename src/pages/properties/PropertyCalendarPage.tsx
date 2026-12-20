@@ -467,6 +467,8 @@ function getSelectedPricingBreakdown() {
     : [];
 }
 
+const selectedOccupancy = getSelectedPricingBreakdown()[0]?.metadata?.occupancy;
+
  function getStatusForDay(day: Date) {
     const reservation = getReservationForDay(day);
     const blockedDate = getBlockedDateForDay(day);
@@ -2352,6 +2354,26 @@ paymentState: manualPaymentState,
                     Explainable Pricing
                   </span>
                 </div>
+
+              {selectedOccupancy && (
+                <div style={{ fontSize: 13, lineHeight: 1.5, color: "#475569", marginBottom: 12 }}>
+                  <strong>
+                    {format(selectedDay, "MMMM yyyy")} occupancy {selectedOccupancy.percent}%
+                  </strong>
+                  {" · "}{selectedOccupancy.booked} of {selectedOccupancy.days} nights booked
+                  <div>
+                    {[
+                      selectedOccupancy.low != null && `Low ≤ ${selectedOccupancy.low}%`,
+                      selectedOccupancy.high != null && `High ≥ ${selectedOccupancy.high}%`,
+                    ].filter(Boolean).join(" · ")}
+                  </div>
+                  {!selectedOccupancy.inWindow ? (
+                    <div>Outside the {selectedOccupancy.windowDays}-day window. No occupancy adjustment.</div>
+                  ) : !getSelectedPricingBreakdown().some((step: any) =>
+                    step.applied && ["OCCUPANCY_LOW_RULE", "OCCUPANCY_HIGH_RULE"].includes(step.rule)
+                  ) && <div>No occupancy adjustment.</div>}
+                </div>
+              )}
 
               <div style={{ display: "grid", gap: 8 }}>
                 {getSelectedPricingBreakdown().map((step: any, index: number) => {
