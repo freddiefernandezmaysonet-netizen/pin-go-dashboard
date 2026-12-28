@@ -174,3 +174,12 @@ test("stale confirmation requires a new review and preserves the reviewed fence 
     expectedProposedTotalAmount: 375,
   });
 });
+
+test("Stripe-paid reservation with changed price prevents confirmation and preserves original stay",async()=>{
+ const preview={...previewPayload,paymentHandledOutsidePinGo:false,paymentAction:"PRICE_CHANGE_REVIEW_REQUIRED"};
+ const review=buildManualReservationDateChangeReviewModel({preview,timezone:"America/Puerto_Rico"});
+ assert.equal(review.paymentAction,"PRICE_CHANGE_REVIEW_REQUIRED");assert.equal(review.paymentHandledOutsidePinGo,false);
+ let calls=0;
+ await assert.rejects(confirmManualReservationDateChange({apiBase:"https://api.example.test",reservationId:"r",preview,timezone:"America/Puerto_Rico",fetchImpl:async()=>{calls++;throw Error("must not send");}}),/original reservation and payment remain unchanged/);
+ assert.equal(calls,0);
+});

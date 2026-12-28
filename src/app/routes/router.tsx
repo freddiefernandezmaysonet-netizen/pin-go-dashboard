@@ -59,6 +59,7 @@ import AdminBrandingPage from "../../pages/admin/AdminBrandingPage";
 import PublicBookingSitePage from "../../pages/public-booking/PublicBookingSitePage";
 import PublicPropertyDetailPage from "../../pages/public-booking/PublicPropertyDetailPage";
 import PublicBookingSuccessPage from "../../pages/public-booking/PublicBookingSuccessPage";
+import ManualPaymentReturnPage from "../../pages/public-booking/ManualPaymentReturnPage";
 import PublicBookingCancelPage from "../../pages/public-booking/PublicBookingCancelPage";
 import GuestCancellationPage from "../../pages/public-booking/GuestCancellationPage";
 import OrganizationSettingsPage from "../../pages/organization/OrganizationSettingsPage";
@@ -229,6 +230,10 @@ export const router = createBrowserRouter([
   {
   path: "/booking/success",
   element: <PublicBookingSuccessPage />,
+  },
+  {
+  path: "/booking/manual-payment/status",
+  element: <ManualPaymentReturnPage />,
   },
   {
   path: "/booking/cancel",

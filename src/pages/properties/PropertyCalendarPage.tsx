@@ -1,5 +1,5 @@
 import { validDate } from "../../calendar/model";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   format,
   addMonths,
@@ -28,6 +28,9 @@ import {
   MISSION_CONTROL_POLL_INTERVAL_MS,
   createMissionControlRefreshState,
 } from "../../lib/apmsMissionControlFreshness.js";
+
+import { ManualStripePaymentPanel } from "../../components/reservations/ManualStripePaymentPanel";
+import { parsePaymentLink, quoteCents, isPaymentHold, type LinkView } from "../../components/reservations/manualStripePaymentFlow";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
@@ -63,6 +66,12 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
   const [manualGuestLanguage, setManualGuestLanguage] =
     useState<"en" | "es">("en");
   const [manualPaymentState, setManualPaymentState] = useState("NONE");
+  const [manualStripeInitial, setManualStripeInitial] = useState<LinkView | null>(null);
+  const [manualStripeRevision, setManualStripeRevision] = useState(0);
+  const [manualStripeCalendarReload, setManualStripeCalendarReload] = useState(0);
+  const manualStripeInFlight = useRef(false);
+  const stripeEnabled = property?.manualStripePaymentEnabled === true && String(property?.id) === id;
+  const spanishHost = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("es");
   const [manualReservationQuote, setManualReservationQuote] =
     useState<any | null>(null);
   const [loadingManualReservationQuote, setLoadingManualReservationQuote] =
@@ -166,7 +175,7 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
     return () => {
       active = false;
     };
-  }, [id, calendarFrom, calendarTo]);
+  }, [id, calendarFrom, calendarTo, manualStripeCalendarReload]);
 
   useEffect(() => {
     if (!id || view === "actions" || view === "single") return;
@@ -1536,6 +1545,11 @@ const occupancySummary = useMemo(() => {
       return blockedStartKey <= endKey && blockedEndExclusiveKey > startKey;
     });
 
+    if (matchingBlockedDates.some(isPaymentHold)) {
+      alert(spanishHost ? "Estas fechas pertenecen a una solicitud de pago. No se pueden desbloquear manualmente." : "These dates belong to a payment request and cannot be unblocked manually.");
+      return;
+    }
+
     if (matchingBlockedDates.length === 0) {
       alert("No blocked dates found in the selected range.");
       return;
@@ -1606,6 +1620,45 @@ if (manualPaymentState === "PAID" && !manualReservationQuote) {
   alert("Pin&Go must calculate the reservation total before marking it as paid.");
   return;
 }
+
+    if (manualPaymentState === "STRIPE_LINK") {
+      if (!stripeEnabled || manualStripeInFlight.current) return;
+      const expectedAmountCents = quoteCents(manualReservationQuote?.totalAmount);
+      if (loadingManualReservationQuote || !expectedAmountCents) {
+        alert(spanishHost ? "Espera el total válido de la reserva." : "Wait for a valid reservation total.");
+        return;
+      }
+      manualStripeInFlight.current = true;
+      setSavingManualReservation(true);
+      const key = `pingo-manual-stripe-request:${id}`;
+      try {
+        let clientRequestId = sessionStorage.getItem(key);
+        if (!clientRequestId) {
+          clientRequestId = crypto.randomUUID();
+          sessionStorage.setItem(key, clientRequestId);
+        }
+        const response = await fetch(`${API_BASE}/api/dashboard/properties/${id}/manual-payment-requests`, {
+          method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({clientRequestId, expectedAmountCents,
+            guestName: manualGuestName.trim(), guestEmail: manualGuestEmail.trim() || null,
+            guestPhone: manualGuestPhone.trim() || null, preferredLanguage: manualGuestLanguage,
+            checkIn: manualReservationDateKeys.checkIn, checkOut: manualReservationDateKeys.checkOut}),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data?.error || "PAYMENT_REQUEST_NOT_CONFIRMED");
+        const result = parsePaymentLink(data, id);
+        setManualStripeInitial(result);
+        sessionStorage.removeItem(key);
+        setManualStripeRevision(n => n + 1);
+        setManualGuestName(""); setManualGuestEmail(""); setManualGuestPhone("");
+        setManualPaymentState("NONE"); setShowCreateReservationForm(false);
+        setSelectedRange({start:null,end:null}); setManualStripeCalendarReload(n => n + 1);
+      } catch {
+        // Retain key after ambiguous failure. Never retry with a new key automatically.
+        alert(spanishHost ? "No se confirmó la solicitud. Revisa su estado y reintenta sin cambiar los datos." : "Request not confirmed. Check its status and retry without changing the details.");
+      } finally {manualStripeInFlight.current=false; setSavingManualReservation(false);}
+      return;
+    }
 
     try {
       setSavingManualReservation(true);
@@ -2008,6 +2061,10 @@ paymentState: manualPaymentState,
       </div>
 
       </>}
+      {view !== "mission" && stripeEnabled && id && (
+        <ManualStripePaymentPanel key={id} apiBase={API_BASE} propertyId={id} es={spanishHost}
+          revision={manualStripeRevision} initial={manualStripeInitial} onChanged={() => { setManualStripeCalendarReload(n => n + 1); }} />
+      )}
       {view !== "mission" && <>
       {hasSelectedRange && (
         <div className="pgc-rangeActionPanel" style={styles.rangeActionPanel}>
@@ -2160,6 +2217,7 @@ paymentState: manualPaymentState,
 >
   <option value="NONE">Payment not recorded</option>
   <option value="PAID">Payment collected manually</option>
+  {stripeEnabled && <option value="STRIPE_LINK">{spanishHost ? "Cobrar mediante Stripe" : "Collect payment via Stripe"}</option>}
 </select>
 
 <div className="pgc-manualQuoteCard" style={styles.manualQuoteCard}>
@@ -2208,7 +2266,9 @@ paymentState: manualPaymentState,
       </div>
 
       <div className="pgc-manualQuoteMuted" style={styles.manualQuoteMuted}>
-        {manualPaymentState === "PAID"
+        {manualPaymentState === "STRIPE_LINK"
+          ? (spanishHost ? "Las fechas quedan retenidas; la estadía se confirma únicamente cuando Stripe confirma el pago." : "Dates are held; the stay is confirmed only after Stripe confirms payment.")
+          : manualPaymentState === "PAID"
           ? "Host should collect this calculated amount from the guest."
           : "This amount is calculated, but payment is not marked as collected."}
       </div>
@@ -2226,7 +2286,9 @@ paymentState: manualPaymentState,
                 disabled={savingManualReservation}
                 className="pgc-primaryActionButton" style={styles.primaryActionButton}
               >
-                {savingManualReservation ? "Creating..." : "Create Reservation"}
+                {manualPaymentState === "STRIPE_LINK"
+                  ? (savingManualReservation ? (spanishHost ? "Preparando..." : "Preparing...") : (spanishHost ? "Crear solicitud de pago" : "Create payment request"))
+                  : (savingManualReservation ? "Creating..." : "Create Reservation")}
               </button>
             </div>
           )}
