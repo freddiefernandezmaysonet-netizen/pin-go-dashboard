@@ -20,6 +20,7 @@ type ReservationSummary = {
   source?: string | null;
   manualStripePayment?: boolean;
   manualStripePaymentLinksEnabled?:boolean;
+  manualStripePaymentManagementEnabled?:boolean;
   status?: string | null;
   checkIn: string;
   checkOut: string;
@@ -200,11 +201,11 @@ export function ManualReservationDateChangePanel() {
         </div>
       </> : null}
 
-      {reservation.manualStripePaymentLinksEnabled&&id&&<ManualReductionReviewPanel apiBase={API_BASE} reservationId={id}
+      {(reservation.manualStripePaymentLinksEnabled||reservation.manualStripePaymentManagementEnabled)&&id&&<ManualReductionReviewPanel apiBase={API_BASE} reservationId={id}
         es={es} timezone={reservation.property?.timezone} onChanged={()=>setPaymentRevision(x=>x+1)}/>}
-      {reservation.manualStripePaymentLinksEnabled&&reservation.property?.id&&id&&<div style={{marginTop:12}}>
+      {(reservation.manualStripePaymentLinksEnabled||reservation.manualStripePaymentManagementEnabled)&&reservation.property?.id&&id&&<div style={{marginTop:12}}>
         <ManualStripePaymentPanel apiBase={API_BASE} propertyId={reservation.property.id} targetReservationId={id}
-          es={es} revision={paymentRevision} initial={paymentLink} onChanged={()=>{setPaymentRevision(x=>x+1);}}/>
+          es={es} revision={paymentRevision} initial={paymentLink} issuanceEnabled={reservation.manualStripePaymentLinksEnabled===true} onChanged={()=>{setPaymentRevision(x=>x+1);}}/>
       </div>}
       {error ? <div style={{ marginTop: 12, color: "#991b1b", fontSize: 13, fontWeight: 600 }}>{error}</div> : null}
       {message ? <div style={{ marginTop: 12, color: "#065f46", fontSize: 13, fontWeight: 600 }}>{message}</div> : null}

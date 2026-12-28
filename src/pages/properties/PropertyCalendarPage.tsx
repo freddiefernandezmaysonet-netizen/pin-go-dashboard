@@ -71,6 +71,7 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
   const [manualStripeCalendarReload, setManualStripeCalendarReload] = useState(0);
   const manualStripeInFlight = useRef(false);
   const stripeEnabled = property?.manualStripePaymentEnabled === true && String(property?.id) === id;
+  const stripeManagementEnabled = (stripeEnabled || property?.manualStripePaymentManagementEnabled === true) && String(property?.id) === id;
   const spanishHost = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("es");
   const [manualReservationQuote, setManualReservationQuote] =
     useState<any | null>(null);
@@ -2061,9 +2062,9 @@ paymentState: manualPaymentState,
       </div>
 
       </>}
-      {view !== "mission" && stripeEnabled && id && (
+      {view !== "mission" && stripeManagementEnabled && id && (
         <ManualStripePaymentPanel key={id} apiBase={API_BASE} propertyId={id} es={spanishHost}
-          revision={manualStripeRevision} initial={manualStripeInitial} onChanged={() => { setManualStripeCalendarReload(n => n + 1); }} />
+          revision={manualStripeRevision} initial={manualStripeInitial} issuanceEnabled={stripeEnabled} onChanged={() => { setManualStripeCalendarReload(n => n + 1); }} />
       )}
       {view !== "mission" && <>
       {hasSelectedRange && (

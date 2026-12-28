@@ -5,8 +5,8 @@ import type {PaymentRequestView,LinkView} from "./manualStripePaymentFlow";
 const card:CSSProperties={background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:12,padding:14,display:"grid",gap:8,minWidth:0};
 const actions:CSSProperties={display:"flex",flexWrap:"wrap",gap:8};
 const button:CSSProperties={background:"#fff",border:"1px solid #cbd5e1",borderRadius:8,padding:"8px 12px",cursor:"pointer"};
-type Props={apiBase:string;propertyId:string;targetReservationId?:string;es:boolean;revision:number;initial:LinkView|null;onChanged:()=>void;};
-export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId,es,revision,initial,onChanged}:Props){
+type Props={apiBase:string;propertyId:string;targetReservationId?:string;es:boolean;revision:number;initial:LinkView|null;issuanceEnabled?:boolean;onChanged:()=>void;};
+export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId,es,revision,initial,issuanceEnabled=true,onChanged}:Props){
  const endpoint=`${apiBase}/api/dashboard/properties/${encodeURIComponent(propertyId)}/manual-payment-requests`;
  const [items,setItems]=useState<PaymentRequestView[]>([]);
  const [link,setLink]=useState<LinkView|null>(null);
@@ -38,7 +38,7 @@ export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId
  useEffect(()=>{void refresh();return()=>{latest.current++;};},[refresh,revision]);
  useEffect(()=>{if(initial?.request.propertyId===propertyId&&(!targetReservationId||initial.request.targetReservationId===targetReservationId)){setLink(initial);setItems(old=>[initial.request,...old.filter(x=>x.id!==initial.request.id)]);}},[initial,propertyId,targetReservationId]);
  async function requestLink(id:string){
-   if(busy)return;
+   if(!issuanceEnabled||busy)return;
    setBusy(true);setNotice("");
    try{
      const res=await fetch(`${endpoint}/${encodeURIComponent(id)}/link`,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store"});
@@ -50,12 +50,12 @@ export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId
    finally{setBusy(false);}
  }
  async function copyLink(){
-   if(!loaded||link?.kind!=="LINK"||link.expiresAt*1000<=Date.now()||items.find(x=>x.id===link.request.id)?.state!=="AWAITING_PAYMENT"||items.find(x=>x.id===link.request.id)?.cancelRequested)return;
+   if(!issuanceEnabled||!loaded||link?.kind!=="LINK"||link.expiresAt*1000<=Date.now()||items.find(x=>x.id===link.request.id)?.state!=="AWAITING_PAYMENT"||items.find(x=>x.id===link.request.id)?.cancelRequested)return;
    try{await navigator.clipboard.writeText(link.url);setNotice(es?"Enlace copiado.":"Link copied.");}
    catch{setNotice(es?"Selecciona el enlace y cópialo manualmente.":"Select and copy the link manually.");}
  }
  async function email(id:string){
-   if(busy)return;
+   if(!issuanceEnabled||busy)return;
    setBusy(true);setNotice("");
    try{
      const r=await fetch(`${endpoint}/${encodeURIComponent(id)}/email`,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store"});
@@ -81,10 +81,11 @@ export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId
    finally{await refresh();onChanged();setBusy(false);}
  }
  const current=items.find(x=>x.id===link?.request.id);
- const showLink=loaded&&link?.kind==="LINK"&&current?.state==="AWAITING_PAYMENT"&&!current?.cancelRequested&&link.expiresAt*1000>Date.now();
+ const showLink=issuanceEnabled&&loaded&&link?.kind==="LINK"&&current?.state==="AWAITING_PAYMENT"&&!current?.cancelRequested&&link.expiresAt*1000>Date.now();
  return <section style={card} aria-label={es?"Solicitudes de pago Stripe":"Stripe payment requests"}>
    <div style={actions}><strong>{es?"Solicitudes de pago Stripe":"Stripe payment requests"}</strong>
     <button type="button" style={button} disabled={busy} onClick={()=>{void refresh();onChanged();}}>{es?"Actualizar estado":"Refresh status"}</button></div>
+   {!issuanceEnabled&&<p>{es?"La emisión de enlaces nuevos está pausada. Puedes verificar o cancelar solicitudes existentes.":"New links are paused. You can review or cancel existing requests."}</p>}
    {loaded&&items.length===0&&<p>{es?"No hay solicitudes registradas.":"No requests recorded."}</p>}
    {items.map(item=><article key={item.id} style={card} data-payment-state={item.state}>
       <strong>{item.kind==="DATE_CHANGE"?(es?"Cambio de fechas · ":"Date change · "):""}{item.kind==="DATE_CHANGE"&&item.state==="CONFIRMED"?(es?"Pago confirmado y cambio aplicado":"Payment confirmed and change applied"):paymentStatusLabel(item.state,es)}</strong>
@@ -93,7 +94,7 @@ export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId
       {item.reviewReason==="PAYMENT_LINK_WINDOW_UNAVAILABLE"&&item.state==="CLOSED_UNPAID"&&<span>{es?"No hubo tiempo suficiente para emitir un enlace. Se liberaron las fechas de esta solicitud.":"There was not enough time to issue a link. This request’s dates were released."}</span>}
       <span>{item.checkIn} → {item.checkOut} · {new Intl.NumberFormat(es?"es-PR":"en-US",{style:"currency",currency:"USD"}).format(item.amountCents/100)}</span>
       {item.state==="CONFIRMED"&&item.reservationNumber&&<span>#{item.reservationNumber}</span>}
-      {!item.cancelRequested&&(item.state==="HOLD_STAGED"||item.state==="AWAITING_PAYMENT")&&<div style={actions}>
+      {issuanceEnabled&&!item.cancelRequested&&(item.state==="HOLD_STAGED"||item.state==="AWAITING_PAYMENT")&&<div style={actions}>
         <button style={button} type="button" disabled={busy} onClick={()=>void requestLink(item.id)}>{es?"Obtener enlace":"Get payment link"}</button>
         {item.state==="AWAITING_PAYMENT"&&item.canEmail&&<button style={button} type="button" disabled={busy} onClick={()=>void email(item.id)}>{es?"Enviar por correo":"Send by email"}</button>}
       </div>}

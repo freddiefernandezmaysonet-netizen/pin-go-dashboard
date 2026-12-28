@@ -24,21 +24,29 @@ const button=(name)=>[...document.querySelectorAll("button")].find(b=>b.textCont
 const request={id:"r1",propertyId:"p1",clientRequestId:"once",state:"AWAITING_PAYMENT",checkIn:"2027-02-14",checkOut:"2027-02-18",amountCents:43800,currency:"usd",canEmail:true};
 const goodLink={kind:"LINK",request,url:"https://checkout.stripe.com/c/pay/cs_fake",expiresAt:Math.floor(Date.now()/1000)+3600};
 function reply(data,ok=true){return {ok,json:async()=>data};}
-function mountPage(enabled,posts=[],calendarReads=[]){const root=createRoot(document.getElementById("root"));
+function mountPage(enabled,posts=[],calendarReads=[],management=false){const root=createRoot(document.getElementById("root"));
  globalThis.fetch=async(raw,options={})=>{const u=new URL(raw);const p=u.pathname;
  if(p.endsWith("manual-payment-requests")&&options.method==="POST"){
  posts.push(JSON.parse(options.body));return reply(goodLink);
  }
- if(p.endsWith("manual-payment-requests"))return reply({items:posts.length?[request]:[]});
+ if(p.endsWith("manual-payment-requests"))return reply({items:posts.length||management?[{...request,canCancel:true}]:[]});
  if(p.endsWith("manual-reservations/quote"))return reply({item:{totalAmount:438,nights:5,nightlySubtotal:400,cleaningFee:38,amenitiesTotal:0,taxesTotal:0}});
  if(p.endsWith("nightly-rates"))return reply({rates:[]});
  if(p.endsWith("blocked-dates")||p.endsWith("/reservations")){calendarReads.push(p);return reply({items:[]});}
- return reply({item:{id:"p1",baseNightlyRate:159,manualStripePaymentEnabled:enabled}});
+ return reply({item:{id:"p1",baseNightlyRate:159,manualStripePaymentEnabled:enabled,manualStripePaymentManagementEnabled:management}});
  };
  return {root,async render(){await act(async()=>root.render(React.createElement(MemoryRouter,{initialEntries:["/calendar?from=2027-02-14&to=2027-02-18"]},React.createElement(direct.PropertyCalendarPage,{propertyId:"p1",view:"actions"}))));await act(async()=>button("Create Reservation").click());}};
 }
 test("feature disabled preserves exactly the two legacy payment options",async()=>{
  const {root,render}=mountPage(false);try{await render();const s=[...document.querySelectorAll("select")].find(s=>[...s.options].some(x=>x.value==="NONE"));assert.deepEqual([...s.options].map(x=>x.value),["NONE","PAID"]);assert.ok(!document.querySelector('[aria-label="Solicitudes de pago Stripe"]'));}finally{await act(async()=>root.unmount());}
+});
+test("calendar shows existing Stripe management but only legacy creation choices during pause",async()=>{
+ const {root,render}=mountPage(false,[],[],true);
+ try{await render();const select=[...document.querySelectorAll("select")].find(s=>[...s.options].some(x=>x.value==="NONE"));
+ assert.deepEqual([...select.options].map(x=>x.value),["NONE","PAID"]);assert.ok(document.querySelector('[aria-label="Solicitudes de pago Stripe"]'));
+ assert.match(document.body.textContent,/emisión de enlaces nuevos está pausada/);
+ assert.ok(button("Cancelar solicitud"));assert.ok(!button("Obtener enlace"));
+ }finally{await act(async()=>root.unmount());}
 });
 test("enabled Spanish host sees optional Stripe choice and no premature confirmation",async()=>{
  const {root,render}=mountPage(true);try{await render();const s=[...document.querySelectorAll("select")].find(s=>[...s.options].some(x=>x.value==="NONE"));assert.deepEqual([...s.options].map(x=>x.value),["NONE","PAID","STRIPE_LINK"]);s.value="STRIPE_LINK";await act(async()=>s.dispatchEvent(new dom.window.Event("change",{bubbles:true})));
@@ -85,6 +93,21 @@ test("unverified contact and unsafe link are not displayed",()=>{
  assert.throws(()=>helper.parsePaymentLink({...goodLink,expiresAt:1},"p1"),/PAYMENT_LINK_UNAVAILABLE/);
  assert.equal(helper.isPaymentHold({reason:"MANUAL_PAYMENT_HOLD"}),true);
  assert.equal(helper.isPaymentHold({reason:"owner stay"}),false);
+});
+test("paused issuance preserves an existing request and cancel control without showing a payment link",async()=>{
+ let cancelCalls=0,state="AWAITING_PAYMENT";
+ globalThis.fetch=async(raw,opts={})=>{
+  if(String(raw).endsWith("/cancel")){assert.equal(opts.method,"POST");cancelCalls++;state="CLOSED_UNPAID";return reply({kind:"CLOSED",request:{...request,state,canCancel:false}});}
+  return reply({items:[{...request,state,canCancel:state!=="CLOSED_UNPAID"}]});
+ };
+ const root=createRoot(document.getElementById("root"));
+ try{
+  await act(async()=>root.render(React.createElement(ManualStripePaymentPanel,{apiBase:"https://api.pin-ngo.com",propertyId:"p1",es:true,revision:0,initial:goodLink,issuanceEnabled:false,onChanged:()=>{}})));
+  assert.match(document.body.textContent,/emisión de enlaces nuevos está pausada/);assert.match(document.body.textContent,/Pendiente de pago/);
+  assert.ok(!button("Copiar enlace"));assert.ok(!button("Obtener enlace"));assert.ok(!button("Enviar por correo"));
+  await act(async()=>button("Cancelar solicitud").click());await act(async()=>button("Confirmar cancelación").click());
+  assert.equal(cancelCalls,1);assert.match(document.body.textContent,/Solicitud cerrada sin pago/);
+ }finally{await act(async()=>root.unmount());}
 });
 test.after(()=>{dom.window.close();rmSync(temp,{recursive:true,force:true});});
 test("cancellation requires confirmation; uncertain outcome hides link, confirmed unpaid closes",async()=>{
