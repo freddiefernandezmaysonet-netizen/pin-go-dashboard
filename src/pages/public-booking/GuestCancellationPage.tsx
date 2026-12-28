@@ -1,3 +1,4 @@
+import {ManualPaidReductionCard} from "./ManualPaidReductionCard";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -34,6 +35,10 @@ type CancellationPreviewResponse = {
     checkOut: string;
     status: string;
     paymentState: string;
+    manualStripePayment?:boolean;
+    manualStripeReduction?:boolean;
+    amountCollected?:number;
+    preferredLanguage?:string;
     totalAmount?: number | null;
     currency?: string | null;
     cancelledAt?: string | null;
@@ -96,6 +101,7 @@ type CancellationPreviewResponse = {
   };
   action?: string;
   refundExecution?: string;
+  manualRefundProgress?: {confirmedCents:number;pendingCents:number;disputedCents?:number};
   refund?: {
     stripeRefundId?: string | null;
     status?: string | null;
@@ -563,6 +569,8 @@ function getActionCopy(preview: CancellationPreviewResponse | null) {
     };
   }
 
+  if(refundExecution==="REFUND_PENDING_STRIPE")return {title:"Refund pending",text:preview?.manualRefundProgress?.confirmedCents?"Your reservation was cancelled. Stripe confirmed part of the refund; the remainder is pending.":"Your reservation was cancelled. Stripe has not yet confirmed the refund."};
+  if(refundExecution==="REFUND_REVIEW_STRIPE")return {title:"Refund requires review",text:preview?.manualRefundProgress?.confirmedCents?"Your reservation was cancelled. Part of the refund is confirmed; the remainder requires review.":"Your reservation was cancelled. Return of funds has not been confirmed."};
   if (refundExecution === "REFUND_PENDING_PROPERTY_WORKFLOW") {
     return {
       title: "Cancellation recorded",
@@ -625,6 +633,8 @@ function getRefundExecutionCopy(
     return `Your eligible partial refund of ${amount} was submitted through Stripe. Any non-refundable charges remain subject to the cancellation terms accepted at booking.`;
   }
 
+  if(value==="REFUND_PENDING_STRIPE")return "Your cancellation was recorded. Stripe has not yet confirmed the refund.";
+  if(value==="REFUND_REVIEW_STRIPE")return "Your cancellation was recorded. The refund requires review.";
   if (value === "REFUND_PENDING_PROPERTY_WORKFLOW") {
     return "Your cancellation was recorded. The eligible refund is pending the property refund workflow.";
   }
@@ -905,7 +915,7 @@ export default function GuestCancellationPage() {
 
   useEffect(() => {
     if (loading) return;
-    if (preview?.demo) { setModificationLoading(false); return; }
+    if (preview?.demo || preview?.reservation?.manualStripePayment) { setModificationLoading(false); return; }
     loadModificationOptions();
 
     const searchParams = new URLSearchParams(window.location.search);
@@ -926,7 +936,7 @@ export default function GuestCancellationPage() {
           : null
       );
     }
-  }, [loadModificationOptions, loading, preview?.demo]);
+  }, [loadModificationOptions, loading, preview?.demo, preview?.reservation?.manualStripePayment]);
 
   const currency = preview?.reservation?.currency || "usd";
   const managementPhase = getManagementPhase(preview);
@@ -1852,12 +1862,13 @@ export default function GuestCancellationPage() {
                       </div>
 
                       <div style={styles.infoItem}>
-                        <span>{preview.demo ? "Simulated amount · no charge" : "Total paid"}</span>
+                        <span>{preview.demo ? "Simulated amount · no charge" : preview.reservation.manualStripePayment ? "Current reservation price / Precio actual" : "Total paid"}</span>
                         <strong>
                           {formatMoney(preview.reservation.totalAmount, currency)}
                         </strong>
                       </div>
 
+                      {preview.reservation.manualStripePayment&&<div style={styles.infoItem}><span>Gross collected / Importe cobrado</span><strong>{formatMoney(preview.reservation.amountCollected,currency)}</strong></div>}
                       <div style={styles.infoItem}>
                         <span>Payment</span>
                         <strong>{preview.demo ? "Simulated · no charge" : preview.reservation.paymentState}</strong>
@@ -1880,7 +1891,9 @@ export default function GuestCancellationPage() {
                     ) : null}
                   </div>
 
-                  {!isCancelled ? (
+                  {!isCancelled && preview.reservation.manualStripeReduction && guestToken ? (
+                    <ManualPaidReductionCard apiBase={API_BASE} guestToken={guestToken} language={preview.reservation.preferredLanguage} onChanged={()=>void loadPreview()}/>
+                  ) : !isCancelled && !preview.reservation.manualStripePayment ? (
                     <div style={styles.modificationCard}>
                       <div style={styles.sectionEyebrow}>
                         Modify reservation
@@ -2413,12 +2426,18 @@ export default function GuestCancellationPage() {
                   <p style={styles.summaryText}>{actionCopy.text}</p>
 
                   <div style={styles.refundAmountBox}>
-                    <span>{preview.demo ? "Simulated refund · no refund issued" : refundAmountLabel}</span>
+                    <span>{preview.demo ? "Simulated refund · no refund issued" : preview.manualRefundProgress?.pendingCents ? "Total refund due" : refundAmountLabel}</span>
                     <strong>
                       {formatMoney(displayedRefundAmount, currency)}
                     </strong>
                   </div>
 
+                  {preview.manualRefundProgress&&preview.manualRefundProgress.confirmedCents+preview.manualRefundProgress.pendingCents>0&&
+                    <div style={styles.breakdownBox}>
+                      <div style={styles.breakdownRow}><span>Stripe confirmed</span><strong>{formatMoney(preview.manualRefundProgress.confirmedCents/100,currency)}</strong></div>
+                      <div style={styles.breakdownRow}><span>Not yet confirmed</span><strong>{formatMoney(preview.manualRefundProgress.pendingCents/100,currency)}</strong></div>
+                      {!!preview.manualRefundProgress.disputedCents&&<div style={styles.breakdownRow}><span>Under dispute review (included above)</span><strong>{formatMoney(preview.manualRefundProgress.disputedCents/100,currency)}</strong></div>}
+                    </div>}
                   <div style={styles.breakdownBox}>
                     <div style={styles.breakdownRow}>
                       <span>Refund percent</span>

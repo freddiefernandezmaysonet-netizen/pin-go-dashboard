@@ -67,6 +67,8 @@ export function buildManualReservationDateChangeReviewModel({ preview, timezone 
     },
     difference: preview.difference,
     paymentHandledOutsidePinGo: preview.paymentHandledOutsidePinGo === true,
+    ...(preview.paymentAction ? {paymentAction:preview.paymentAction} : {}),
+    ...(preview.reductionPolicy ? {reductionPolicy:preview.reductionPolicy} : {}),
   };
 }
 
@@ -103,6 +105,7 @@ export async function confirmManualReservationDateChange({
 }) {
   const fetcher = requireFetch(fetchImpl);
   const review = buildManualReservationDateChangeReviewModel({ preview, timezone });
+  if(review.paymentAction&&review.paymentAction!=="NO_PAYMENT_REQUIRED")throw new Error("The original reservation and payment remain unchanged. A payment-aware review is required.");
   const response = await fetcher(
     `${normalizeApiBase(apiBase)}/api/dashboard/reservations/${encodeURIComponent(reservationId)}/dates`,
     {
@@ -122,4 +125,23 @@ export async function confirmManualReservationDateChange({
     throw responseError(payload, "Unable to update reservation dates.");
   }
   return payload;
+}
+
+
+/** Only the explicit additional-payment action creates a held Checkout request.
+ * Do not call the ordinary date PATCH until the provider has confirmed payment. */
+export async function requestManualDateIncreaseLink({apiBase,propertyId,reservationId,preview,timezone,clientRequestId,fetchImpl=globalThis.fetch}) {
+  const review=buildManualReservationDateChangeReviewModel({preview,timezone});
+  if(review.paymentAction!=="ADDITIONAL_PAYMENT_REQUIRED"||!Number.isFinite(review.difference)||review.difference<=0||
+     !propertyId||!reservationId||typeof clientRequestId!=="string"||!/^[-a-zA-Z0-9_]{8,100}$/.test(clientRequestId))throw Error("Invalid additional payment action.");
+  const res=await requireFetch(fetchImpl)(`${normalizeApiBase(apiBase)}/api/dashboard/properties/${encodeURIComponent(propertyId)}/manual-payment-requests/date-increase`,{
+    method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({reservationId,clientRequestId,checkInDate:review.proposed.checkInDate,checkOutDate:review.proposed.checkOutDate,
+      expectedReservationUpdatedAt:review.reservationUpdatedAt,expectedProposedTotalAmount:review.proposed.totalAmount})
+  });
+  const data=await readPayload(res);
+  if(!res.ok)throw responseError(data,"Could not verify the additional payment request.");
+  if(data?.request?.kind!=="DATE_CHANGE"||data.request.targetReservationId!==reservationId||data.request.propertyId!==propertyId||
+     data.request.amountCents!==Math.round(review.difference*100))throw Error("Invalid additional payment response.");
+  return data;
 }

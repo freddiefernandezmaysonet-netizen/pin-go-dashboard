@@ -84,7 +84,9 @@ type Reservation = {
   checkOut: string;
   operationalStatus: string;
   status?: string;
-  paymentState?: "NONE" | "PAID" | "FAILED" | "PENDING";
+  paymentState?: "NONE" | "PAID" | "FAILED" | "PENDING" | "REFUNDED" | "PARTIALLY_REFUNDED";
+  manualStripePayment?:boolean;
+  manualStripeCancellation?:{disposition:string;refundState:string|null;amountDueCents:number;confirmedRefundCents?:number;pendingRefundCents?:number;disputedRefundCents?:number;operationsState:string}|null;
   totalAmount?: number | null;
   currency?: string | null;
   source?: string | null;
@@ -539,6 +541,7 @@ export function ReservationDetailPage() {
       const payload = (await response.json().catch(() => null)) as {
         ok?: boolean;
         message?: string;
+        refund?:{state:string;amountCents:number|null};
         operationalFinalization?: {
           ok?: boolean;
         };
@@ -553,9 +556,10 @@ export function ReservationDetailPage() {
       const followUpNeedsAttention =
         payload.operationalFinalization?.ok === false;
 
+      const refundPending=payload.refund&&payload.refund.state!=="SUCCEEDED"&&payload.refund.state!=="NO_REFUND";
       setCancellationNotice({
-        tone: followUpNeedsAttention ? "warning" : "success",
-        message: followUpNeedsAttention
+        tone: followUpNeedsAttention||refundPending ? "warning" : "success",
+        message: refundPending ? "Reservation cancelled. Refund has not yet been confirmed by Stripe." : payload.refund?.state==="SUCCEEDED" ? "Reservation cancelled. Stripe confirmed the refund." : followUpNeedsAttention
           ? "Reservation cancelled. Some follow-up operations need attention in Mission Control."
           : "Manual reservation cancelled successfully.",
       });
@@ -1038,6 +1042,15 @@ export function ReservationDetailPage() {
     </div>
   </div>
 
+  {data.manualStripeCancellation&&<div role="status" style={{padding:10,borderRadius:8,background:"#f8fafc",border:"1px solid #e2e8f0"}}>
+    <strong>{data.manualStripeCancellation.refundState==="SUCCEEDED"?"Stripe refund confirmed":
+      data.manualStripeCancellation.refundState==="FAILED"||data.manualStripeCancellation.refundState==="REVIEW"?"Stripe refund requires review":
+      data.manualStripeCancellation.disposition==="NO_REFUND"?"No refund due":
+      data.manualStripeCancellation.disposition==="APPROVAL_REQUIRED"?"Host approval required":"Refund not yet confirmed"}</strong>
+    {data.manualStripeCancellation.amountDueCents>0&&<div>{new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(data.manualStripeCancellation.amountDueCents/100)}</div>}
+    {data.manualStripeCancellation.confirmedRefundCents!=null&&data.manualStripeCancellation.amountDueCents>0&&<div>Confirmed: {(data.manualStripeCancellation.confirmedRefundCents/100).toLocaleString("en-US",{style:"currency",currency:"USD"})} · Outstanding: {((data.manualStripeCancellation.pendingRefundCents??0)/100).toLocaleString("en-US",{style:"currency",currency:"USD"})}</div>}
+    {!!data.manualStripeCancellation.disputedRefundCents&&<div>Dispute review: {(data.manualStripeCancellation.disputedRefundCents/100).toLocaleString("en-US",{style:"currency",currency:"USD"})}. Review the dispute in the connected Stripe account; do not issue a replacement refund.</div>}
+  </div>}
   {data.paymentState ? (
     <div>{statusPill(data.paymentState)}</div>
   ) : null}
@@ -1948,8 +1961,9 @@ export function ReservationDetailPage() {
               <div>This will cancel the reservation and close its access lifecycle.</div>
               <div>The guest and the related cleaner will be notified.</div>
               <div>
-                Any manually recorded payment remains unchanged. No Stripe refund
-                will be processed.
+                {data.manualStripePayment===true
+                  ? "This reservation was paid through Stripe. Cancelling as the host requests a full refund. The reservation is cancelled separately; refund completion requires Stripe confirmation."
+                  : <>Any manually recorded payment remains unchanged. No Stripe refund will be processed.</>}
               </div>
             </div>
 
