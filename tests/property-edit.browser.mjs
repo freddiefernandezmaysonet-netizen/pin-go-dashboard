@@ -204,6 +204,7 @@ try {
         if (otherLabel!==scenario[language]) assert.equal(await breakdown.getByText(otherLabel,{exact:true}).count(),0,`${scenario.name} ${language} must not use an incorrect discount label`);
       }
       for (const amount of ['−$50.00','$450.00','$30.00','$20.00','$55.00','$555.00']) await breakdown.getByText(amount,{exact:true}).waitFor();
+      assert.equal(await breakdown.getByText('−$50.00',{exact:true}).evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap','keep minus sign and discount amount on one line');
       await breakdown.screenshot({path:resolve(output,`guest-discount-${scenario.name}-${language}.png`)});
       assert.equal(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`guest ${language} no horizontal overflow`);
     } finally { await guest.close(); }

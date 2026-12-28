@@ -3873,7 +3873,7 @@ return (
         : discount.type === "LENGTH_OF_STAY" && discount.threshold === 1
           ? (preferredLanguage === "es" ? "Descuento por reserva directa" : "Direct booking discount")
           : (preferredLanguage === "es" ? "Descuento por duración de estadía" : "Length of stay discount")}</span>
-      <strong>−{formatMoney(discount.amount)}</strong>
+      <strong style={{ whiteSpace: "nowrap", flexShrink: 0 }}>−{formatMoney(discount.amount)}</strong>
     </div>
   ))}
   {(pricing?.accommodationDiscountTotal ?? 0) > 0 ? (
