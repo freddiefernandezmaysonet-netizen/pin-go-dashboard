@@ -15,6 +15,15 @@ import {AuthProvider} from '../src/auth/AuthProvider';
 import {PropertyEditPage as Page} from '../src/pages/properties/PropertyEditPage';
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><AuthProvider><MemoryRouter initialEntries={['/properties/property/edit']}><Routes><Route path='/properties/:id/edit' element={<Page/>}/><Route path='/properties' element={<div>Saved property</div>}/></Routes></MemoryRouter></AuthProvider></QueryClientProvider>);
 `);
+// A separate guest fixture renders the real public page but cannot reach production or Stripe.
+await writeFile(resolve(fixture, 'guest.html'), '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><div id="root"></div><script type="module" src="./guest.tsx"></script></body></html>');
+await writeFile(resolve(fixture, 'guest.tsx'), `
+import React from 'react'; import {createRoot} from 'react-dom/client';
+import {MemoryRouter,Routes,Route} from 'react-router-dom';
+import {BrandProvider} from '../src/branding/BrandProvider';
+import PublicPropertyDetailPage from '../src/pages/public-booking/PublicPropertyDetailPage';
+createRoot(document.getElementById('root')!).render(<BrandProvider><MemoryRouter initialEntries={['/book/synthetic-org/synthetic-property'+window.location.search]}><Routes><Route path="/book/:organizationSlug/:propertySlug" element={<PublicPropertyDetailPage/>}/></Routes></MemoryRouter></BrandProvider>);
+`);
 const server = await createServer({ root, server: { host: '127.0.0.1', port: 4181, strictPort: true }, define: {
   'import.meta.env.VITE_API_BASE': JSON.stringify('https://property-api.example.invalid'),
   'import.meta.env.VITE_API_BASE_URL': JSON.stringify('https://property-api.example.invalid'),
@@ -81,6 +90,13 @@ try {
   await discounts.getByLabel('Direct booking discount (%)',{exact:true}).fill('10');
   await discounts.getByText('Example: accommodation of $500.00 becomes $450.00.',{exact:true}).waitFor();
   await page.screenshot({path:resolve(output,'discounts-simple-en.png'),fullPage:true});
+  for (const width of [390,320]) {
+    await page.setViewportSize({width,height:900});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,`simple discounts at ${width}px must not overflow`);
+    await discounts.getByLabel('Direct booking discount (%)',{exact:true}).waitFor({state:'visible'});
+    await page.screenshot({path:resolve(output,`discounts-simple-${width}.png`),fullPage:true});
+  }
+  await page.setViewportSize({width:1280,height:900});
   await discounts.getByRole('button',{name:'Save discounts',exact:true}).click();
   await discounts.getByText('Discounts saved.',{exact:true}).waitFor();
   assert.equal(discountWrites.length,1);assert.equal(writes.length,0,'discount save must not submit parent property form');
@@ -133,6 +149,57 @@ try {
   await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
   await page.getByText('Saved property', { exact: true }).waitFor();
   assert.equal(writes.length, 1); assert.equal(writes[0].name, 'Nombre editado'); assert.equal(writes[0].publicDescription, 'Descripción pendiente');
+  // Render the actual public guest component with an intercepted synthetic quote.
+  // This verifies presentation only; the production backend is not contacted.
+  const guestErrors = [], guestUnknown = [], guestQuotes = [];
+  const guestRule = simple.rules[0];
+  const nightlySubtotal = 500, discountAmount = nightlySubtotal * guestRule.percent / 100;
+  const cleaningFee = 30, amenitiesTotal = 20;
+  const taxableSubtotal = nightlySubtotal - discountAmount + cleaningFee + amenitiesTotal;
+  const taxesTotal = Math.round(taxableSubtotal * 11) / 100;
+  const totalAmount = taxableSubtotal + taxesTotal;
+  const quote = {nightlySubtotal,accommodationSubtotalBeforeDiscount:nightlySubtotal,accommodationDiscountTotal:discountAmount,accommodationSubtotalAfterDiscount:nightlySubtotal-discountAmount,
+    discounts:[{ruleId:guestRule.id,type:guestRule.type,threshold:guestRule.threshold,percent:guestRule.percent,amount:discountAmount}],cleaningFee,amenitiesTotal,taxableSubtotal,taxesTotal,totalAmount,
+    taxes:[{id:'tax',name:'Test tax',percentage:11,amount:taxesTotal}],nightlyRates:Array.from({length:5},(_,i)=>({date:`2030-01-0${i+2}`,rate:100}))};
+  const guestProperty = {id:'synthetic-property',organizationId:'synthetic-org',name:'Synthetic discount test',slug:'synthetic-property',publicPhotos:[],baseNightlyRate:100,cleaningFee,maxGuests:4,minimumNights:1,timezone:'America/Puerto_Rico',
+    city:'San Juan',region:'Puerto Rico',country:'US',organization:{id:'synthetic-org',name:'Synthetic organization',slug:'synthetic-org',contactEmail:'host@example.invalid'},guestAccessSettings:{configured:true,requiresIdentityVerification:false},
+    amenities:[{id:'required',name:'Required amenity',chargeMode:'REQUIRED',feeType:'PER_STAY',amount:amenitiesTotal}],taxes:[{id:'tax',name:'Test tax',percentage:11}]};
+  for (const language of ['en','es']) {
+    const guest = await browser.newPage({viewport:{width:language==='en'?1280:390,height:900},locale:language==='es'?'es-PR':'en-US'});
+    try {
+      guest.on('pageerror', error=>guestErrors.push(error.message));
+      await guest.addInitScript(lang => localStorage.setItem('pingo_guest_preferred_language',lang), language);
+      await guest.route('**/*', async route => {
+        const request=route.request(),url=new URL(request.url()),path=url.pathname;
+        const reply=data=>route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
+        if (url.hostname==='127.0.0.1'&&!path.startsWith('/api/')&&!path.startsWith('/backend/')) return route.continue();
+        if (url.hostname!=='property-api.example.invalid') {guestUnknown.push(path);return route.abort();}
+        if (path==='/api/public/brand-context') return reply({ok:true,data:{kind:'PIN_GO_STANDARD',displayName:'Pin&Go',logoUrl:null,faviconUrl:null,primaryColor:null,onPrimaryColor:null,organizationSlug:null,version:null,poweredByPinGo:true}});
+        if (path==='/api/public-booking/synthetic-org/synthetic-property') return reply({ok:true,property:guestProperty});
+        if (path==='/api/public-booking/calendar-rates') return reply({ok:true,rates:quote.nightlyRates});
+        if (path==='/api/public-booking/blocked-dates') return reply({ok:true,blockedDates:[]});
+        if (path==='/api/public-booking/check-availability') return reply({ok:true,available:true});
+        if (path==='/api/public-booking/quote') {guestQuotes.push(request.postDataJSON());return reply({ok:true,pricing:quote});}
+        // No checkout, payment or other request is permitted.
+        guestUnknown.push(path);return route.abort();
+      });
+      await guest.goto(`http://127.0.0.1:4181/${basename(fixture)}/guest.html?checkIn=2030-01-02&checkOut=2030-01-07&guests=1`);
+      await guest.locator('#pbe-stay-total').getByText('$555.00',{exact:true}).waitFor();
+      await guest.locator('#pbe-confirm-dates').click();
+      await guest.locator('input[name="name"]').fill('Synthetic guest');
+      await guest.locator('input[name="email"]').fill('guest@example.invalid');
+      await guest.getByRole('button',{name:language==='es'?/Revisar estadía y acuerdos/:/Review stay and agreements/}).click();
+      const breakdown=guest.locator('.pbe-confirmation-stage .pbe-legacy-price');
+      await breakdown.getByText(language==='es'?'Descuento por duración de estadía':'Length of stay discount',{exact:true}).waitFor();
+      for (const amount of ['−$50.00','$450.00','$30.00','$20.00','$55.00','$555.00']) await breakdown.getByText(amount,{exact:true}).waitFor();
+      await breakdown.screenshot({path:resolve(output,`guest-discount-${language}.png`)});
+      assert.equal(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`guest ${language} no horizontal overflow`);
+    } finally { await guest.close(); }
+  }
+  assert.ok(guestQuotes.length>=2,'both guest languages requested a quote');
+  for (const q of guestQuotes) assert.deepEqual(q,{propertyId:'synthetic-property',checkIn:'2030-01-02',checkOut:'2030-01-07',selectedAmenityIds:[]});
+  assert.deepEqual(guestErrors,[]);assert.deepEqual(guestUnknown,[]);
+  console.log('PASS: guest public discount breakdown in English and Spanish with synthetic quote; no checkout or production calls');
   assert.deepEqual(errors, []); assert.deepEqual(unknown, []);
   console.log('PASS: seven tabs at desktop/390/320, retained drafts, hidden-field validation and original PATCH payload');
 } catch (error) { if (page) await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true }); console.error(JSON.stringify({ errors, unknown })); throw error; } finally { await browser?.close(); await server.close(); await rm(fixture, { recursive: true, force: true }); }
