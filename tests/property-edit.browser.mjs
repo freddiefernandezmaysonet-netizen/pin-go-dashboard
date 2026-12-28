@@ -15,6 +15,15 @@ import {AuthProvider} from '../src/auth/AuthProvider';
 import {PropertyEditPage as Page} from '../src/pages/properties/PropertyEditPage';
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><AuthProvider><MemoryRouter initialEntries={['/properties/property/edit']}><Routes><Route path='/properties/:id/edit' element={<Page/>}/><Route path='/properties' element={<div>Saved property</div>}/></Routes></MemoryRouter></AuthProvider></QueryClientProvider>);
 `);
+// A separate guest fixture renders the real public page but cannot reach production or Stripe.
+await writeFile(resolve(fixture, 'guest.html'), '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><div id="root"></div><script type="module" src="./guest.tsx"></script></body></html>');
+await writeFile(resolve(fixture, 'guest.tsx'), `
+import React from 'react'; import {createRoot} from 'react-dom/client';
+import {MemoryRouter,Routes,Route} from 'react-router-dom';
+import {BrandProvider} from '../src/branding/BrandProvider';
+import PublicPropertyDetailPage from '../src/pages/public-booking/PublicPropertyDetailPage';
+createRoot(document.getElementById('root')!).render(<BrandProvider><MemoryRouter initialEntries={['/book/synthetic-org/synthetic-property'+window.location.search]}><Routes><Route path="/book/:organizationSlug/:propertySlug" element={<PublicPropertyDetailPage/>}/></Routes></MemoryRouter></BrandProvider>);
+`);
 const server = await createServer({ root, server: { host: '127.0.0.1', port: 4181, strictPort: true }, define: {
   'import.meta.env.VITE_API_BASE': JSON.stringify('https://property-api.example.invalid'),
   'import.meta.env.VITE_API_BASE_URL': JSON.stringify('https://property-api.example.invalid'),
@@ -73,21 +82,50 @@ try {
   await booking.getByRole('checkbox', { name: /^Enable damage responsibility protection/ }).click();
   await page.locator('#property-tab-pricing').click();
   const discounts = page.locator('section').filter({has:page.getByRole('heading',{name:'Direct booking discounts',exact:true})});
+  await discounts.getByLabel('Enable discounts',{exact:true}).waitFor();
+  await discounts.getByText('Use Save direct booking discounts below to save these settings separately from the property’s Save Changes button.',{exact:true}).waitFor();
+  assert.equal(await discounts.getByRole('combobox').count(), 0, 'basic mode hides advanced controls');
+  assert.equal(await discounts.getByRole('button',{name:'Add level',exact:true}).count(), 0);
   await discounts.getByLabel('Enable discounts',{exact:true}).check();
-  await discounts.getByLabel(/^Combining discount types/).selectOption('STACK');
-  await discounts.getByRole('button',{name:'Add level',exact:true}).click();
-  await discounts.getByLabel('Discount (%)',{exact:true}).fill('10');
-  await discounts.getByRole('button',{name:'Add level',exact:true}).click();
-  await discounts.getByLabel(/^Type/).nth(1).selectOption('LENGTH_OF_STAY');
-  await discounts.getByLabel('At least this many nights',{exact:true}).fill('7');
-  await discounts.getByRole('button',{name:'Save discounts',exact:true}).click();
+  assert.equal(await discounts.getByRole('button',{name:'Save direct booking discounts',exact:true}).isDisabled(), true, 'a new enabled discount needs an explicit percentage');
+  await discounts.getByLabel('Direct booking discount (%)',{exact:true}).fill('10');
+  await discounts.getByText('Example: accommodation of $500.00 becomes $450.00.',{exact:true}).waitFor();
+  await page.screenshot({path:resolve(output,'discounts-simple-en.png'),fullPage:true});
+  for (const width of [390,320]) {
+    await page.setViewportSize({width,height:900});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,`simple discounts at ${width}px must not overflow`);
+    await discounts.getByLabel('Direct booking discount (%)',{exact:true}).waitFor({state:'visible'});
+    await page.screenshot({path:resolve(output,`discounts-simple-${width}.png`),fullPage:true});
+  }
+  await page.setViewportSize({width:1280,height:900});
+  await discounts.getByRole('button',{name:'Save direct booking discounts',exact:true}).click();
   await discounts.getByText('Discounts saved.',{exact:true}).waitFor();
   assert.equal(discountWrites.length,1);assert.equal(writes.length,0,'discount save must not submit parent property form');
-  assert.equal(discountWrites[0].config.combination,'STACK');assert.equal(discountWrites[0].config.rules.length,2);
+  const simple = discountWrites[0].config;
+  assert.equal(simple.enabled,true);assert.equal(simple.combination,'BEST');assert.equal(simple.rules.length,1);
+  assert.deepEqual(simple.rules[0],{id:simple.rules[0].id,enabled:true,type:'LENGTH_OF_STAY',threshold:1,percent:10,bookingFrom:null,bookingTo:null,stayFrom:null,stayTo:null,excludedDates:[]});
+  await discounts.getByRole('button',{name:'Advanced options',exact:true}).click();
+  assert.equal(await discounts.getByLabel('At least this many nights',{exact:true}).inputValue(),'1');
+  assert.equal(await discounts.getByLabel('Discount (%)',{exact:true}).inputValue(),'10');
+  await discounts.getByLabel(/^Combining discount types/).selectOption('STACK');
+  await discounts.getByLabel('At least this many nights',{exact:true}).fill('7');
+  await discounts.getByRole('button',{name:'Add level',exact:true}).click();
+  await discounts.getByLabel('Discount (%)',{exact:true}).nth(1).fill('5');
+  await discounts.getByRole('button',{name:'Save direct booking discounts',exact:true}).click();
+  await discounts.getByText('Discounts saved.',{exact:true}).waitFor();
+  assert.equal(discountWrites.length,2);assert.equal(writes.length,0);
+  assert.equal(discountWrites[1].config.combination,'STACK');assert.equal(discountWrites[1].config.rules.length,2);
+  assert.equal(discountWrites[1].config.rules[0].id,simple.rules[0].id,'advanced editing preserves rule identity');
+  await discounts.getByRole('button',{name:'Hide advanced options',exact:true}).click();
+  assert.equal(await discounts.getByLabel('Direct booking discount (%)',{exact:true}).count(),0,'advanced config must not be flattened');
+  await discounts.getByRole('button',{name:'Advanced options',exact:true}).click();
+  assert.equal(await discounts.getByRole('combobox').count(),3,'advanced rules are preserved after toggling');
+  await discounts.getByText('Preview actual dates (optional)',{exact:true}).click();
   await discounts.getByLabel('Check-in',{exact:true}).fill('2030-01-02');
   await discounts.getByLabel('Check-out',{exact:true}).fill('2030-01-09');
   await discounts.getByRole('button',{name:'Preview without saving',exact:true}).click();
   await discounts.getByText('Total: $747.40',{exact:true}).waitFor();
+  assert.equal(discountWrites.length,2,'preview never saves');
   assert.equal(await discounts.getByRole('combobox').count(), 3, 'no independent language selector');
   await page.getByRole('heading',{name:'Direct booking discounts',exact:true}).waitFor();
   await page.screenshot({path:resolve(output,'discounts-en.png'),fullPage:true});
@@ -112,6 +150,69 @@ try {
   await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
   await page.getByText('Saved property', { exact: true }).waitFor();
   assert.equal(writes.length, 1); assert.equal(writes[0].name, 'Nombre editado'); assert.equal(writes[0].publicDescription, 'Descripción pendiente');
+  // Render the actual public guest component with an intercepted synthetic quote.
+  // This verifies presentation only; the production backend is not contacted.
+  const guestErrors = [], guestUnknown = [], guestQuotes = [];
+  const guestRule = simple.rules[0];
+  const nightlySubtotal = 500, discountAmount = nightlySubtotal * guestRule.percent / 100;
+  const cleaningFee = 30, amenitiesTotal = 20;
+  const taxableSubtotal = nightlySubtotal - discountAmount + cleaningFee + amenitiesTotal;
+  const taxesTotal = Math.round(taxableSubtotal * 11) / 100;
+  const totalAmount = taxableSubtotal + taxesTotal;
+  const quote = {nightlySubtotal,accommodationSubtotalBeforeDiscount:nightlySubtotal,accommodationDiscountTotal:discountAmount,accommodationSubtotalAfterDiscount:nightlySubtotal-discountAmount,
+    discounts:[{ruleId:guestRule.id,type:guestRule.type,threshold:guestRule.threshold,percent:guestRule.percent,amount:discountAmount}],cleaningFee,amenitiesTotal,taxableSubtotal,taxesTotal,totalAmount,
+    taxes:[{id:'tax',name:'Test tax',percentage:11,amount:taxesTotal}],nightlyRates:Array.from({length:5},(_,i)=>({date:`2030-01-0${i+2}`,rate:100}))};
+  const guestProperty = {id:'synthetic-property',organizationId:'synthetic-org',name:'Synthetic discount test',slug:'synthetic-property',publicPhotos:[],baseNightlyRate:100,cleaningFee,maxGuests:4,minimumNights:1,timezone:'America/Puerto_Rico',
+    city:'San Juan',region:'Puerto Rico',country:'US',organization:{id:'synthetic-org',name:'Synthetic organization',slug:'synthetic-org',contactEmail:'host@example.invalid'},guestAccessSettings:{configured:true,requiresIdentityVerification:false},
+    amenities:[{id:'required',name:'Required amenity',chargeMode:'REQUIRED',feeType:'PER_STAY',amount:amenitiesTotal}],taxes:[{id:'tax',name:'Test tax',percentage:11}]};
+  // All threshold-one rules are direct discounts; retain the specific labels for
+  // longer stays, early bookings, and legacy quotes without threshold metadata.
+  const cases = [
+    {name:'direct',discount:quote.discounts[0],en:'Direct booking discount',es:'Descuento por reserva directa'},
+    {name:'long-stay',discount:{...quote.discounts[0],threshold:3},en:'Length of stay discount',es:'Descuento por duración de estadía'},
+    {name:'early-booking',discount:{...quote.discounts[0],type:'EARLY_BIRD',threshold:30},en:'Early booking discount',es:'Descuento por reserva anticipada'},
+    {name:'legacy',discount:{...quote.discounts[0],threshold:undefined},en:'Length of stay discount',es:'Descuento por duración de estadía'},
+  ];
+  for (const [scenario, language] of cases.flatMap(scenario=>['en','es'].map(language=>[scenario,language]))) {
+    const guest = await browser.newPage({viewport:{width:language==='en'?1280:390,height:900},locale:language==='es'?'es-PR':'en-US'});
+    try {
+      guest.on('pageerror', error=>guestErrors.push(error.message));
+      await guest.addInitScript(lang => localStorage.setItem('pingo_guest_preferred_language',lang), language);
+      await guest.route('**/*', async route => {
+        const request=route.request(),url=new URL(request.url()),path=url.pathname;
+        const reply=data=>route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
+        if (url.hostname==='127.0.0.1'&&!path.startsWith('/api/')&&!path.startsWith('/backend/')) return route.continue();
+        if (url.hostname!=='property-api.example.invalid') {guestUnknown.push(path);return route.abort();}
+        if (path==='/api/public/brand-context') return reply({ok:true,data:{kind:'PIN_GO_STANDARD',displayName:'Pin&Go',logoUrl:null,faviconUrl:null,primaryColor:null,onPrimaryColor:null,organizationSlug:null,version:null,poweredByPinGo:true}});
+        if (path==='/api/public-booking/synthetic-org/synthetic-property') return reply({ok:true,property:guestProperty});
+        if (path==='/api/public-booking/calendar-rates') return reply({ok:true,rates:quote.nightlyRates});
+        if (path==='/api/public-booking/blocked-dates') return reply({ok:true,blockedDates:[]});
+        if (path==='/api/public-booking/check-availability') return reply({ok:true,available:true});
+        if (path==='/api/public-booking/quote') {guestQuotes.push(request.postDataJSON());return reply({ok:true,pricing:{...quote,discounts:[scenario.discount]}});}
+        // No checkout, payment or other request is permitted.
+        guestUnknown.push(path);return route.abort();
+      });
+      await guest.goto(`http://127.0.0.1:4181/${basename(fixture)}/guest.html?checkIn=2030-01-02&checkOut=2030-01-07&guests=1`);
+      await guest.locator('#pbe-stay-total').getByText('$555.00',{exact:true}).waitFor();
+      await guest.locator('#pbe-confirm-dates').click();
+      await guest.locator('input[name="name"]').fill('Synthetic guest');
+      await guest.locator('input[name="email"]').fill('guest@example.invalid');
+      await guest.getByRole('button',{name:language==='es'?/Revisar estadía y acuerdos/:/Review stay and agreements/}).click();
+      const breakdown=guest.locator('.pbe-confirmation-stage .pbe-legacy-price');
+      await breakdown.getByText(scenario[language],{exact:true}).waitFor();
+      for (const otherLabel of new Set(cases.map(testCase=>testCase[language]))) {
+        if (otherLabel!==scenario[language]) assert.equal(await breakdown.getByText(otherLabel,{exact:true}).count(),0,`${scenario.name} ${language} must not use an incorrect discount label`);
+      }
+      for (const amount of ['−$50.00','$450.00','$30.00','$20.00','$55.00','$555.00']) await breakdown.getByText(amount,{exact:true}).waitFor();
+      assert.equal(await breakdown.getByText('−$50.00',{exact:true}).evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap','keep minus sign and discount amount on one line');
+      await breakdown.screenshot({path:resolve(output,`guest-discount-${scenario.name}-${language}.png`)});
+      assert.equal(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`guest ${language} no horizontal overflow`);
+    } finally { await guest.close(); }
+  }
+  assert.ok(guestQuotes.length>=cases.length*2,'each guest scenario and language requested a quote');
+  for (const q of guestQuotes) assert.deepEqual(q,{propertyId:'synthetic-property',checkIn:'2030-01-02',checkOut:'2030-01-07',selectedAmenityIds:[]});
+  assert.deepEqual(guestErrors,[]);assert.deepEqual(guestUnknown,[]);
+  console.log('PASS: direct, long-stay, early-booking and legacy guest discount labels in English and Spanish with synthetic quotes; no checkout or production calls');
   assert.deepEqual(errors, []); assert.deepEqual(unknown, []);
   console.log('PASS: seven tabs at desktop/390/320, retained drafts, hidden-field validation and original PATCH payload');
 } catch (error) { if (page) await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true }); console.error(JSON.stringify({ errors, unknown })); throw error; } finally { await browser?.close(); await server.close(); await rm(fixture, { recursive: true, force: true }); }
