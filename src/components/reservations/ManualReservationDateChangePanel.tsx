@@ -60,7 +60,8 @@ export function ManualReservationDateChangePanel() {
   const [paymentRevision,setPaymentRevision]=useState(0);
   const paymentAttemptRef=useRef<{fingerprint:string;id:string}|null>(null);
   const inFlight=useRef(false);
-  const es=typeof navigator!=="undefined"&&navigator.language.toLowerCase().startsWith("es");
+  // Reservation Detail is an English Dashboard surface, not the guest portal.
+  const es=false;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

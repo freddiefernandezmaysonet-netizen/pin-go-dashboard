@@ -74,7 +74,8 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
   const manualStripeInFlight = useRef(false);
   const stripeEnabled = property?.manualStripePaymentEnabled === true && String(property?.id) === id;
   const stripeManagementEnabled = (stripeEnabled || property?.manualStripePaymentManagementEnabled === true) && String(property?.id) === id;
-  const spanishHost = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("es");
+  // Keep the host calendar in its established Dashboard language; the guest language selector remains independent.
+  const spanishHost = false;
   const [manualReservationQuote, setManualReservationQuote] =
     useState<any | null>(null);
   const [loadingManualReservationQuote, setLoadingManualReservationQuote] =

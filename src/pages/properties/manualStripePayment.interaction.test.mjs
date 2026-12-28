@@ -38,19 +38,19 @@ function mountPage(enabled,posts=[],calendarReads=[],management=false){const roo
  return {root,async render(){await act(async()=>root.render(React.createElement(MemoryRouter,{initialEntries:["/calendar?from=2027-02-14&to=2027-02-18"]},React.createElement(direct.PropertyCalendarPage,{propertyId:"p1",view:"actions"}))));await act(async()=>button("Create Reservation").click());}};
 }
 test("feature disabled preserves exactly the two legacy payment options",async()=>{
- const {root,render}=mountPage(false);try{await render();const s=[...document.querySelectorAll("select")].find(s=>[...s.options].some(x=>x.value==="NONE"));assert.deepEqual([...s.options].map(x=>x.value),["NONE","PAID"]);assert.ok(!document.querySelector('[aria-label="Solicitudes de pago Stripe"]'));}finally{await act(async()=>root.unmount());}
+ const {root,render}=mountPage(false);try{await render();const s=[...document.querySelectorAll("select")].find(s=>[...s.options].some(x=>x.value==="NONE"));assert.deepEqual([...s.options].map(x=>x.value),["NONE","PAID"]);assert.ok(!document.querySelector('[aria-label="Stripe payment requests"]'));}finally{await act(async()=>root.unmount());}
 });
 test("calendar shows existing Stripe management but only legacy creation choices during pause",async()=>{
  const {root,render}=mountPage(false,[],[],true);
  try{await render();const select=[...document.querySelectorAll("select")].find(s=>[...s.options].some(x=>x.value==="NONE"));
- assert.deepEqual([...select.options].map(x=>x.value),["NONE","PAID"]);assert.ok(document.querySelector('[aria-label="Solicitudes de pago Stripe"]'));
- assert.match(document.body.textContent,/emisión de enlaces nuevos está pausada/);
- assert.ok(button("Cancelar solicitud"));assert.ok(!button("Obtener enlace"));
+ assert.deepEqual([...select.options].map(x=>x.value),["NONE","PAID"]);assert.ok(document.querySelector('[aria-label="Stripe payment requests"]'));
+ assert.match(document.body.textContent,/New links are paused/);
+ assert.ok(button("Cancel request"));assert.ok(!button("Get payment link"));
  }finally{await act(async()=>root.unmount());}
 });
-test("enabled Spanish host sees optional Stripe choice and no premature confirmation",async()=>{
- const {root,render}=mountPage(true);try{await render();const s=[...document.querySelectorAll("select")].find(s=>[...s.options].some(x=>x.value==="NONE"));assert.deepEqual([...s.options].map(x=>x.value),["NONE","PAID","STRIPE_LINK"]);s.value="STRIPE_LINK";await act(async()=>s.dispatchEvent(new dom.window.Event("change",{bubbles:true})));
- assert.ok(button("Crear solicitud de pago"));assert.ok(document.querySelector('[aria-label="Solicitudes de pago Stripe"]'));assert.ok(!document.querySelector('[data-payment-state="CONFIRMED"]'));
+test("English host calendar remains English with Spanish browser; optional Stripe choice and no premature confirmation",async()=>{
+ const {root,render}=mountPage(true);try{await render();const s=[...document.querySelectorAll("select")].find(s=>[...s.options].some(x=>x.value==="NONE"));assert.deepEqual([...s.options].map(x=>x.value),["NONE","PAID","STRIPE_LINK"]);assert.deepEqual([...s.options].map(x=>x.textContent),["Payment not recorded","Payment collected manually","Collect payment via Stripe"]);s.value="STRIPE_LINK";await act(async()=>s.dispatchEvent(new dom.window.Event("change",{bubbles:true})));
+ assert.ok(button("Create payment request"));assert.ok(document.querySelector('[aria-label="Stripe payment requests"]'));assert.ok(!document.querySelector('[data-payment-state="CONFIRMED"]'));
  }finally{await act(async()=>root.unmount());}
 });
 test("new Stripe submit uses dedicated endpoint, frozen cents, idempotency key, no legacy POST",async()=>{
@@ -61,12 +61,12 @@ test("new Stripe submit uses dedicated endpoint, frozen cents, idempotency key, 
  const select=[...document.querySelectorAll("select")].find(v=>[...v.options].some(x=>x.value==="STRIPE_LINK"));
  select.value="STRIPE_LINK";await act(async()=>select.dispatchEvent(new dom.window.Event("change",{bubbles:true})));
  const readsBefore=calendarReads.length;
- await act(async()=>button("Crear solicitud de pago").click());
+ await act(async()=>button("Create payment request").click());
  assert.ok(calendarReads.slice(readsBefore).some(path=>path.endsWith("blocked-dates")), "Refresh blocked dates after Stripe hold");
  assert.ok(calendarReads.slice(readsBefore).some(path=>path.endsWith("/reservations")), "Refresh reservations after Stripe hold");
  assert.equal(posts.length,1);assert.equal(posts[0].expectedAmountCents,43800);assert.equal(posts[0].guestName,"Fixture guest");
  assert.ok(posts[0].clientRequestId);assert.equal(posts[0].checkIn,"2027-02-14");assert.equal(posts[0].checkOut,"2027-02-19");
- assert.ok(!("paymentState" in posts[0]));assert.match(document.body.textContent,/Pendiente de pago/);
+ assert.ok(!("paymentState" in posts[0]));assert.match(document.body.textContent,/Awaiting payment/);
  }finally{await act(async()=>root.unmount());}
 });
 test("panel displays pending safe checkout, copies it, and hides it after confirmation",async()=>{

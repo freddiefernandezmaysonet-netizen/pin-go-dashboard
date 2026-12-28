@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 type Review={reference:string;status:"HOST_APPROVAL_REQUIRED"|"APPLIED";currentCheckIn:string;currentCheckOut:string;proposedCheckIn:string;proposedCheckOut:string;currentTotalAmount:number;proposedTotalAmount:number;differenceCents:number;currency:string;amountCollected:number;reviewReason:string|null;operationsState?:string|null;refund:{amountCents:number;confirmedCents:number;outstandingCents:number;state:string;operationsState:string}|null};
-const box={display:"grid",gap:8,background:"#f8fafc",border:"1px solid #dbeafe",borderRadius:12,padding:14,marginTop:12} as const;
-const btn={border:"1px solid #2563eb",borderRadius:8,padding:"8px 12px",background:"#fff",color:"#173d7d",cursor:"pointer"} as const;
+const box={display:"grid",gap:8,background:"#f8fafc",border:"1px solid #dbeafe",borderRadius:12,padding:14,marginTop:12,fontFamily:"inherit",fontSize:13,color:"#0f172a"} as const;
+const btn={border:"1px solid #bfdbfe",borderRadius:12,minHeight:40,padding:"8px 14px",background:"#fff",color:"#1d4ed8",fontFamily:"inherit",fontSize:13,fontWeight:800,cursor:"pointer"} as const;
 export function ManualReductionReviewPanel({apiBase,reservationId,timezone,es,onChanged}:{apiBase:string;reservationId:string;timezone?:string|null;es:boolean;onChanged:()=>void}){
  const path=`${apiBase}/api/dashboard/reservations/${encodeURIComponent(reservationId)}/manual-stripe-reduction`;
  const [review,setReview]=useState<Review|null>(null),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState<"approve"|"decline"|null>(null),[error,setError]=useState("");

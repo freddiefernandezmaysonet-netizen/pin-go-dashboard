@@ -41,14 +41,14 @@ test("reviewed higher price creates an additional link, retains original reserva
   const dates=[...document.querySelectorAll('input[type="date"]')];
   const setter=Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set;
   await act(async()=>{setter.call(dates[1],"2027-02-19");dates[1].dispatchEvent(new dom.window.Event("input",{bubbles:true}));});
-  await act(async()=>button("Review change").click());assert.ok(button("Crear enlace de pago adicional"));
-  assert.match(document.body.textContent,/Las fechas originales no cambiarán/);
-  await act(async()=>button("Crear enlace de pago adicional").click());assert.match(document.body.textContent,/No se confirmó el enlace/);
-  await act(async()=>button("Crear enlace de pago adicional").click());
+  await act(async()=>button("Review change").click());assert.ok(button("Create additional payment link"));
+  assert.match(document.body.textContent,/Original dates stay unchanged/);
+  await act(async()=>button("Create additional payment link").click());assert.match(document.body.textContent,/Payment link not confirmed/);
+  await act(async()=>button("Create additional payment link").click());
   assert.equal(posts.length,2);assert.equal(posts[0].clientRequestId,posts[1].clientRequestId);
   assert.equal(posts[1].expectedProposedTotalAmount,538);assert.equal(posts[1].expectedReservationUpdatedAt,preview.reservationUpdatedAt);
-  assert.match(document.body.textContent,/Pendiente de pago/);assert.ok(button("Copiar enlace"));
-  state="CONFIRMED";await act(async()=>button("Actualizar estado").click());assert.match(document.body.textContent,/Pago confirmado y cambio aplicado/);assert.ok(!button("Copiar enlace"));
+  assert.match(document.body.textContent,/Awaiting payment/);assert.ok(button("Copy link"));
+  state="CONFIRMED";await act(async()=>button("Refresh status").click());assert.match(document.body.textContent,/Payment confirmed and change applied/);assert.ok(!button("Copy link"));
  }finally{await act(async()=>root.unmount());}
 });
 test.after(()=>{dom.window.close();rmSync(temp,{recursive:true,force:true});});

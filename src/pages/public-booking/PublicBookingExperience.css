@@ -1234,3 +1234,36 @@
   .pbe-reservation-bar-dates { font-size: 14px !important; }
   .pbe-reservation-bar-action { padding: 12px 18px; font-size: 14px !important; }
 }
+
+/* Manual payment return: use the same guest confirmation surface, without
+   displaying a confirmed-payment state from a browser redirect. */
+.pbe-manual-payment-return .pbe-manual-return-header {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 28px;
+}
+.pbe-manual-payment-return .pbe-manual-return-logo {
+  width: 64px; height: 64px; object-fit: contain; border-radius: 14px;
+}
+.pbe-manual-payment-return .pbe-manual-return-language {
+  display: flex; gap: 4px; padding: 4px; border: 1px solid var(--pbe-line); border-radius: 12px; background: var(--pbe-paper);
+}
+.pbe-manual-payment-return .pbe-manual-return-language button {
+  min-width: 42px; min-height: 42px; padding: 9px 12px; font: inherit; font-size: 12px; font-weight: 750;
+  border: 0; border-radius: 8px; background: transparent; color: var(--pbe-forest); cursor: pointer;
+}
+.pbe-manual-payment-return .pbe-manual-return-language button[aria-pressed="true"] { background: var(--pbe-forest); color: white; }
+.pbe-manual-payment-return .pbe-manual-return-language button:focus-visible { outline: 3px solid #849a89; outline-offset: 2px; }
+.pbe-manual-payment-return .pbe-success-email { margin-top: 28px; }
+.pbe-manual-payment-return .pbe-success-email strong { font-size: 15px; }
+.pbe-manual-payment-return .pbe-success-email p { font-size: 13px; }
+.pbe-manual-payment-return .pbe-manual-return-details {
+  display: grid; gap: 12px; margin-top: 24px; color: var(--pbe-muted); font-size: 14px; line-height: 1.65;
+}
+.pbe-manual-payment-return .pbe-manual-return-details p { margin: 0; }
+.pbe-manual-payment-return .pbe-manual-return-note {
+  margin: 24px 0 0; padding: 15px 18px; border-radius: 12px; background: #e6ede7; color: var(--pbe-forest-deep);
+  font-size: 13px; line-height: 1.6;
+}
+@media (max-width: 560px) {
+  .pbe-manual-payment-return .pbe-manual-return-header { margin-bottom: 24px; }
+  .pbe-manual-payment-return .pbe-success-card > h1 { font-size: clamp(35px, 10vw, 46px); }
+}

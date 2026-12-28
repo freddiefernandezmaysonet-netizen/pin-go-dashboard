@@ -2,9 +2,14 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import type {CSSProperties} from "react";
 import {parsePaymentRequest,parsePaymentLink,paymentStatusLabel} from "./manualStripePaymentFlow";
 import type {PaymentRequestView,LinkView} from "./manualStripePaymentFlow";
-const card:CSSProperties={background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:12,padding:14,display:"grid",gap:8,minWidth:0};
-const actions:CSSProperties={display:"flex",flexWrap:"wrap",gap:8};
-const button:CSSProperties={background:"#fff",border:"1px solid #cbd5e1",borderRadius:8,padding:"8px 12px",cursor:"pointer"};
+// Match the existing Calendar / Reservation Detail cards and controls.
+const section:CSSProperties={fontFamily:"inherit",fontSize:13,color:"#0f172a",background:"#fff",border:"1px solid #bfdbfe",borderRadius:16,padding:16,display:"grid",gap:12,minWidth:0,marginTop:16};
+const card:CSSProperties={background:"#f8fafc",border:"1px solid #dbeafe",borderRadius:12,padding:14,display:"grid",gap:8,minWidth:0};
+const actions:CSSProperties={display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"};
+const header:CSSProperties={...actions,justifyContent:"space-between"};
+const button:CSSProperties={fontFamily:"inherit",fontSize:13,fontWeight:800,color:"#1d4ed8",background:"#fff",border:"1px solid #bfdbfe",borderRadius:12,minHeight:40,padding:"8px 14px",cursor:"pointer"};
+const primary:CSSProperties={...button,color:"#fff",background:"#0f172a",borderColor:"#0f172a"};
+const input:CSSProperties={fontFamily:"inherit",fontSize:13,fontWeight:700,color:"#0f172a",border:"1px solid #bfdbfe",borderRadius:12,padding:"10px 12px",width:"100%",boxSizing:"border-box",minWidth:0,background:"#fff"};
 type Props={apiBase:string;propertyId:string;targetReservationId?:string;es:boolean;revision:number;initial:LinkView|null;issuanceEnabled?:boolean;onChanged:()=>void;};
 export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId,es,revision,initial,issuanceEnabled=true,onChanged}:Props){
  const endpoint=`${apiBase}/api/dashboard/properties/${encodeURIComponent(propertyId)}/manual-payment-requests`;
@@ -82,8 +87,8 @@ export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId
  }
  const current=items.find(x=>x.id===link?.request.id);
  const showLink=issuanceEnabled&&loaded&&link?.kind==="LINK"&&current?.state==="AWAITING_PAYMENT"&&!current?.cancelRequested&&link.expiresAt*1000>Date.now();
- return <section style={card} aria-label={es?"Solicitudes de pago Stripe":"Stripe payment requests"}>
-   <div style={actions}><strong>{es?"Solicitudes de pago Stripe":"Stripe payment requests"}</strong>
+ return <section style={section} aria-label={es?"Solicitudes de pago Stripe":"Stripe payment requests"}>
+   <div style={header}><strong style={{fontSize:15,fontWeight:950,color:"#0f172a"}}>{es?"Solicitudes de pago Stripe":"Stripe payment requests"}</strong>
     <button type="button" style={button} disabled={busy} onClick={()=>{void refresh();onChanged();}}>{es?"Actualizar estado":"Refresh status"}</button></div>
    {!issuanceEnabled&&<p>{es?"La emisión de enlaces nuevos está pausada. Puedes verificar o cancelar solicitudes existentes.":"New links are paused. You can review or cancel existing requests."}</p>}
    {loaded&&items.length===0&&<p>{es?"No hay solicitudes registradas.":"No requests recorded."}</p>}
@@ -95,7 +100,7 @@ export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId
       <span>{item.checkIn} → {item.checkOut} · {new Intl.NumberFormat(es?"es-PR":"en-US",{style:"currency",currency:"USD"}).format(item.amountCents/100)}</span>
       {item.state==="CONFIRMED"&&item.reservationNumber&&<span>#{item.reservationNumber}</span>}
       {issuanceEnabled&&!item.cancelRequested&&(item.state==="HOLD_STAGED"||item.state==="AWAITING_PAYMENT")&&<div style={actions}>
-        <button style={button} type="button" disabled={busy} onClick={()=>void requestLink(item.id)}>{es?"Obtener enlace":"Get payment link"}</button>
+        <button style={primary} type="button" disabled={busy} onClick={()=>void requestLink(item.id)}>{es?"Obtener enlace":"Get payment link"}</button>
         {item.state==="AWAITING_PAYMENT"&&item.canEmail&&<button style={button} type="button" disabled={busy} onClick={()=>void email(item.id)}>{es?"Enviar por correo":"Send by email"}</button>}
       </div>}
       {item.cancelRequested&&item.state!=="CLOSED_UNPAID"&&item.state!=="CONFIRMED"&&<span>{es?"Cancelación solicitada · no liberar fechas manualmente":"Cancellation requested · do not unblock manually"}</span>}
@@ -108,7 +113,7 @@ export function ManualStripePaymentPanel({apiBase,propertyId,targetReservationId
    </article>)}
    {showLink&&link.kind==="LINK"&&<div style={card}>
      <span>{es?"Enlace válido hasta":"Link valid through"} {new Date(link.expiresAt*1000).toLocaleString(es?"es-PR":"en-US",{timeZone:"America/Puerto_Rico"})} (PR)</span>
-     <input aria-label={es?"Enlace de pago":"Payment link"} readOnly value={link.url} style={{width:"100%",boxSizing:"border-box",minWidth:0}}/>
+     <input aria-label={es?"Enlace de pago":"Payment link"} readOnly value={link.url} style={input}/>
      <button style={button} type="button" onClick={()=>void copyLink()}>{es?"Copiar enlace":"Copy link"}</button>
    </div>}
    {notice&&<p role="status">{notice}</p>}
