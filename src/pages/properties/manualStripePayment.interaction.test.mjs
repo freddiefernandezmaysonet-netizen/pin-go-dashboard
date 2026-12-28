@@ -24,7 +24,7 @@ const button=(name)=>[...document.querySelectorAll("button")].find(b=>b.textCont
 const request={id:"r1",propertyId:"p1",clientRequestId:"once",state:"AWAITING_PAYMENT",checkIn:"2027-02-14",checkOut:"2027-02-18",amountCents:43800,currency:"usd",canEmail:true};
 const goodLink={kind:"LINK",request,url:"https://checkout.stripe.com/c/pay/cs_fake",expiresAt:Math.floor(Date.now()/1000)+3600};
 function reply(data,ok=true){return {ok,json:async()=>data};}
-function mountPage(enabled,posts=[]){const root=createRoot(document.getElementById("root"));
+function mountPage(enabled,posts=[],calendarReads=[]){const root=createRoot(document.getElementById("root"));
  globalThis.fetch=async(raw,options={})=>{const u=new URL(raw);const p=u.pathname;
  if(p.endsWith("manual-payment-requests")&&options.method==="POST"){
  posts.push(JSON.parse(options.body));return reply(goodLink);
@@ -32,7 +32,7 @@ function mountPage(enabled,posts=[]){const root=createRoot(document.getElementBy
  if(p.endsWith("manual-payment-requests"))return reply({items:posts.length?[request]:[]});
  if(p.endsWith("manual-reservations/quote"))return reply({item:{totalAmount:438,nights:5,nightlySubtotal:400,cleaningFee:38,amenitiesTotal:0,taxesTotal:0}});
  if(p.endsWith("nightly-rates"))return reply({rates:[]});
- if(p.endsWith("blocked-dates")||p.endsWith("/reservations"))return reply({items:[]});
+ if(p.endsWith("blocked-dates")||p.endsWith("/reservations")){calendarReads.push(p);return reply({items:[]});}
  return reply({item:{id:"p1",baseNightlyRate:159,manualStripePaymentEnabled:enabled}});
  };
  return {root,async render(){await act(async()=>root.render(React.createElement(MemoryRouter,{initialEntries:["/calendar?from=2027-02-14&to=2027-02-18"]},React.createElement(direct.PropertyCalendarPage,{propertyId:"p1",view:"actions"}))));await act(async()=>button("Create Reservation").click());}};
@@ -46,13 +46,16 @@ test("enabled Spanish host sees optional Stripe choice and no premature confirma
  }finally{await act(async()=>root.unmount());}
 });
 test("new Stripe submit uses dedicated endpoint, frozen cents, idempotency key, no legacy POST",async()=>{
- const posts=[];const {root,render}=mountPage(true,posts);try{
+ const posts=[],calendarReads=[];const {root,render}=mountPage(true,posts,calendarReads);try{
  await render();const name=document.querySelector('input[placeholder="Guest name"]');
  const setter=Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set;
  await act(async()=>{setter.call(name,"Fixture guest");name.dispatchEvent(new dom.window.Event("input",{bubbles:true}));});
  const select=[...document.querySelectorAll("select")].find(v=>[...v.options].some(x=>x.value==="STRIPE_LINK"));
  select.value="STRIPE_LINK";await act(async()=>select.dispatchEvent(new dom.window.Event("change",{bubbles:true})));
+ const readsBefore=calendarReads.length;
  await act(async()=>button("Crear solicitud de pago").click());
+ assert.ok(calendarReads.slice(readsBefore).some(path=>path.endsWith("blocked-dates")), "Refresh blocked dates after Stripe hold");
+ assert.ok(calendarReads.slice(readsBefore).some(path=>path.endsWith("/reservations")), "Refresh reservations after Stripe hold");
  assert.equal(posts.length,1);assert.equal(posts[0].expectedAmountCents,43800);assert.equal(posts[0].guestName,"Fixture guest");
  assert.ok(posts[0].clientRequestId);assert.equal(posts[0].checkIn,"2027-02-14");assert.equal(posts[0].checkOut,"2027-02-19");
  assert.ok(!("paymentState" in posts[0]));assert.match(document.body.textContent,/Pendiente de pago/);
