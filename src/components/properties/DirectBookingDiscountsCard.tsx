@@ -80,6 +80,7 @@ function Editor({ propertyId }: { propertyId: string }) {
   return <section className="property-edit-card" style={{ display: "grid", gap: 16 }}>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><h3 style={{ margin: 0 }}>{"Direct booking discounts"}</h3></div>
     <p className="property-edit-help">Offer guests a discount when they book directly. It applies to accommodation after nightly pricing, not cleaning, amenities or other charges.</p>
+    <p className="property-edit-help">Use Save direct booking discounts below to save these settings separately from the property’s Save Changes button.</p>
     {error ? <div role="alert">{error} <button type="button" disabled={busy} onClick={() => setReload(r => r + 1)}>{"Reload"}</button></div> : null}
     {message ? <p role="status">{message}</p> : null}
     {!config ? <p>{"Loading settings…"}</p> : <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0, display: "grid", gap: 16 }}>
@@ -126,7 +127,7 @@ function Editor({ propertyId }: { propertyId: string }) {
       {preview ? <div role="status"><p>{"Original accommodation"}: {money(preview.accommodationSubtotalBeforeDiscount)}</p><p>{"Discount"}: −{money(preview.accommodationDiscountTotal)}</p><p>{"Discounted accommodation"}: {money(preview.accommodationSubtotalAfterDiscount)}</p><p>{"Cleaning"}: {money(preview.cleaningFee)} · {"Required amenities"}: {money(preview.amenitiesTotal)} · {"Taxes"}: {money(preview.taxesTotal)}</p><strong>Total: {money(preview.totalAmount)}</strong></div> : null}
         </div>
       </details>
-      <button className="property-edit-primary" type="button" disabled={invalidSimplePercent} onClick={() => void request("save")}>{busy ? "Processing…" : "Save discounts"}</button>
+      <button className="property-edit-primary" type="button" disabled={invalidSimplePercent} onClick={() => void request("save")}>{busy ? "Processing…" : "Save direct booking discounts"}</button>
     </fieldset>}
   </section>;
 }

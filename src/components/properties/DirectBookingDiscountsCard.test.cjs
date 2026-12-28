@@ -31,7 +31,8 @@ test('discount editor loads disabled defaults, adds levels, saves in the Dashboa
     await click('Advanced options');
     await click('Add level'); await click('Add level');
     assert.equal(document.querySelectorAll('legend').length,2);
-    await click('Save discounts');
+    assert.ok(document.body.textContent.includes('Use Save direct booking discounts below to save these settings separately'));
+    await click('Save direct booking discounts');
     assert.equal(saved.version,0); assert.equal(saved.config.rules.length,2); assert.equal(saved.config.enabled,false);
     assert.match(document.body.textContent,/Discounts saved/);
     assert.equal(document.querySelectorAll('select').length, 3, 'no separate language control');

@@ -112,7 +112,7 @@ type PublicProperty = {
 type PublicPricingQuote = {
   accommodationDiscountTotal?: number;
   accommodationSubtotalAfterDiscount?: number;
-  discounts?: Array<{ ruleId: string; type: "EARLY_BIRD" | "LENGTH_OF_STAY"; percent: number; amount: number }>;
+  discounts?: Array<{ ruleId: string; type: "EARLY_BIRD" | "LENGTH_OF_STAY"; threshold?: number; percent: number; amount: number }>;
   totalAmount: string | number | null;
   nightlySubtotal: string | number | null;
   cleaningFee: string | number | null;
@@ -3870,7 +3870,9 @@ return (
     <div key={discount.ruleId} style={styles.priceRow}>
       <span>{discount.type === "EARLY_BIRD"
         ? (preferredLanguage === "es" ? "Descuento por reserva anticipada" : "Early booking discount")
-        : (preferredLanguage === "es" ? "Descuento por duración de estadía" : "Length of stay discount")}</span>
+        : discount.type === "LENGTH_OF_STAY" && discount.threshold === 1
+          ? (preferredLanguage === "es" ? "Descuento por reserva directa" : "Direct booking discount")
+          : (preferredLanguage === "es" ? "Descuento por duración de estadía" : "Length of stay discount")}</span>
       <strong>−{formatMoney(discount.amount)}</strong>
     </div>
   ))}
