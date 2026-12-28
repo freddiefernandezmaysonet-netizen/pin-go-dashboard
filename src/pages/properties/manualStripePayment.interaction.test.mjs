@@ -24,16 +24,22 @@ const button=(name)=>[...document.querySelectorAll("button")].find(b=>b.textCont
 const request={id:"r1",propertyId:"p1",clientRequestId:"once",state:"AWAITING_PAYMENT",checkIn:"2027-02-14",checkOut:"2027-02-18",amountCents:43800,currency:"usd",canEmail:true};
 const goodLink={kind:"LINK",request,url:"https://checkout.stripe.com/c/pay/cs_fake",expiresAt:Math.floor(Date.now()/1000)+3600};
 function reply(data,ok=true){return {ok,json:async()=>data};}
-function mountPage(enabled,posts=[],calendarReads=[],management=false){const root=createRoot(document.getElementById("root"));
+function mountPage(enabled,posts=[],calendarReads=[],management=false,discountEnabled=false){const root=createRoot(document.getElementById("root"));
  globalThis.fetch=async(raw,options={})=>{const u=new URL(raw);const p=u.pathname;
  if(p.endsWith("manual-payment-requests")&&options.method==="POST"){
- posts.push(JSON.parse(options.body));return reply(goodLink);
+ posts.push(JSON.parse(options.body));return reply({...goodLink,request:{...request,amountCents:posts.at(-1).expectedAmountCents}});
  }
  if(p.endsWith("manual-payment-requests"))return reply({items:posts.length||management?[{...request,canCancel:true}]:[]});
- if(p.endsWith("manual-reservations/quote"))return reply({item:{totalAmount:438,nights:5,nightlySubtotal:400,cleaningFee:38,amenitiesTotal:0,taxesTotal:0}});
+ if(p.endsWith("manual-reservations/quote")){
+ const kind=u.searchParams.get("manualDiscountKind"),valueMinor=Number(u.searchParams.get("manualDiscountValueMinor"));
+ const base={totalAmount:438,nights:5,nightlySubtotal:400,cleaningFee:38,amenitiesTotal:0,taxesTotal:0};
+ if(!kind)return reply({item:base});
+ const amount=kind==="PERCENT"?400*valueMinor/10000:valueMinor/100;
+ return reply({item:{...base,totalAmount:438-amount,accommodationDiscountTotal:amount,accommodationSubtotalAfterDiscount:400-amount,manualDiscountSnapshot:{scope:"ACCOMMODATION",version:1,kind,valueMinor,appliedAmountCents:amount*100}}});
+ }
  if(p.endsWith("nightly-rates"))return reply({rates:[]});
  if(p.endsWith("blocked-dates")||p.endsWith("/reservations")){calendarReads.push(p);return reply({items:[]});}
- return reply({item:{id:"p1",baseNightlyRate:159,manualStripePaymentEnabled:enabled,manualStripePaymentManagementEnabled:management}});
+ return reply({item:{id:"p1",baseNightlyRate:159,manualStripePaymentEnabled:enabled,manualStripePaymentManagementEnabled:management,manualReservationDiscountEnabled:discountEnabled}});
  };
  return {root,async render(){await act(async()=>root.render(React.createElement(MemoryRouter,{initialEntries:["/calendar?from=2027-02-14&to=2027-02-18"]},React.createElement(direct.PropertyCalendarPage,{propertyId:"p1",view:"actions"}))));await act(async()=>button("Create Reservation").click());}};
 }
@@ -67,6 +73,22 @@ test("new Stripe submit uses dedicated endpoint, frozen cents, idempotency key, 
  assert.equal(posts.length,1);assert.equal(posts[0].expectedAmountCents,43800);assert.equal(posts[0].guestName,"Fixture guest");
  assert.ok(posts[0].clientRequestId);assert.equal(posts[0].checkIn,"2027-02-14");assert.equal(posts[0].checkOut,"2027-02-19");
  assert.ok(!("paymentState" in posts[0]));assert.match(document.body.textContent,/Awaiting payment/);
+ }finally{await act(async()=>root.unmount());}
+});
+test("optional discount quote updates Stripe amount and preserves fee; invalid percentage prevents submit",async()=>{
+ const posts=[];const {root,render}=mountPage(true,posts,[],false,true);try{
+ await render();
+ const type=document.querySelector("#manual-discount-kind");assert.ok(type);assert.equal(type.value,"NONE");
+ const setter=Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set;
+ const change=async(input,value)=>act(async()=>{setter.call(input,value);input.dispatchEvent(new dom.window.Event("input",{bubbles:true}));});
+ await change(document.querySelector('input[placeholder="Guest name"]'),"Fixture guest");
+ const pay=[...document.querySelectorAll("select")].find(s=>[...s.options].some(o=>o.value==="STRIPE_LINK"));
+ pay.value="STRIPE_LINK";await act(async()=>pay.dispatchEvent(new dom.window.Event("change",{bubbles:true})));
+ type.value="PERCENT";await act(async()=>type.dispatchEvent(new dom.window.Event("change",{bubbles:true})));
+ const amount=document.querySelector('[aria-label="Discount percentage"]');await change(amount,"101");
+ assert.ok(button("Create payment request").disabled);
+ await change(amount,"10");assert.match(document.body.textContent,/Discount: −\$40\.00/);assert.match(document.body.textContent,/Cleaning: \$38\.00/);assert.match(document.body.textContent,/\$398\.00/);
+ await act(async()=>button("Create payment request").click());assert.equal(posts.length,1);assert.equal(posts[0].expectedAmountCents,39800);assert.deepEqual(posts[0].manualDiscount,{kind:"PERCENT",valueMinor:1000});
  }finally{await act(async()=>root.unmount());}
 });
 test("panel displays pending safe checkout, copies it, and hides it after confirmation",async()=>{

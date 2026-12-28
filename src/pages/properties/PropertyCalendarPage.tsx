@@ -31,6 +31,7 @@ import {
 
 import { ManualStripePaymentPanel } from "../../components/reservations/ManualStripePaymentPanel";
 import { parsePaymentLink, quoteCents, isPaymentHold, type LinkView } from "../../components/reservations/manualStripePaymentFlow";
+import {parseManualDiscountInput,manualDiscountQuoteMatches,type ManualDiscountKind} from "./manualReservationDiscount";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
@@ -69,6 +70,12 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
   const [manualGuestLanguage, setManualGuestLanguage] =
     useState<"en" | "es">("en");
   const [manualPaymentState, setManualPaymentState] = useState("NONE");
+  const [manualDiscountKind,setManualDiscountKind]=useState<ManualDiscountKind>("NONE");
+  const [manualDiscountValue,setManualDiscountValue]=useState("");
+  const [manualQuoteKey,setManualQuoteKey]=useState("");
+  const discountEnabled=property?.manualReservationDiscountEnabled===true&&String(property?.id)===id;
+  const discount=useMemo(()=>parseManualDiscountInput(discountEnabled?manualDiscountKind:"NONE",manualDiscountValue),[discountEnabled,manualDiscountKind,manualDiscountValue]);
+  useEffect(()=>{setManualDiscountKind("NONE");setManualDiscountValue("");},[id]);
   const [manualStripeInitial, setManualStripeInitial] = useState<LinkView | null>(null);
   const [manualStripeRevision, setManualStripeRevision] = useState(0);
   const manualStripeInFlight = useRef(false);
@@ -330,11 +337,14 @@ const manualReservationDateKeys = useMemo(() => {
     checkOut: format(checkOutDate, "yyyy-MM-dd"),
   };
 }, [selectedRange.start, selectedRange.end]);
-  
+const discountKind=discount.spec?.kind??"",discountMinor=discount.spec?.valueMinor??0;
+const expectedManualQuoteKey=JSON.stringify([id,manualReservationDateKeys?.checkIn,manualReservationDateKeys?.checkOut,discountKind,discountMinor]);
+const quoteIsCurrent=manualQuoteKey===expectedManualQuoteKey&&manualDiscountQuoteMatches(manualReservationQuote,discount.spec);
 useEffect(() => {
-  if (!id || !showCreateReservationForm || !manualReservationDateKeys) {
+  if (!id || !showCreateReservationForm || !manualReservationDateKeys || discount.error) {
     setManualReservationQuote(null);
-    setManualReservationQuoteError(null);
+    setManualQuoteKey("");
+    setManualReservationQuoteError(discount.error);
     setLoadingManualReservationQuote(false);
     return;
   }
@@ -344,10 +354,12 @@ useEffect(() => {
   async function loadManualReservationQuote() {
     try {
       setLoadingManualReservationQuote(true);
+      setManualReservationQuote(null);
+      setManualQuoteKey("");
       setManualReservationQuoteError(null);
-
+      const discountQuery=discountKind?`&manualDiscountKind=${discountKind}&manualDiscountValueMinor=${discountMinor}`:"";
       const quoteRes = await fetch(
-        `${API_BASE}/api/dashboard/properties/${id}/manual-reservations/quote?checkIn=${manualReservationDateKeys.checkIn}&checkOut=${manualReservationDateKeys.checkOut}`,
+        `${API_BASE}/api/dashboard/properties/${id}/manual-reservations/quote?checkIn=${manualReservationDateKeys.checkIn}&checkOut=${manualReservationDateKeys.checkOut}${discountQuery}`,
         { credentials: "include" }
       );
 
@@ -361,7 +373,9 @@ useEffect(() => {
 
       if (!active) return;
 
+      if(!manualDiscountQuoteMatches(quoteData.item,discount.spec))throw new Error("Discount quote not confirmed. Review the reservation total again.");
       setManualReservationQuote(quoteData.item ?? null);
+      setManualQuoteKey(expectedManualQuoteKey);
     } catch (error: any) {
       if (!active) return;
 
@@ -384,6 +398,7 @@ useEffect(() => {
   showCreateReservationForm,
   manualReservationDateKeys?.checkIn,
   manualReservationDateKeys?.checkOut,
+  discountKind,discountMinor,discount.error,expectedManualQuoteKey,
 ]);
 
   const baseNightlyRate = Number(property?.baseNightlyRate ?? 0);
@@ -1673,12 +1688,14 @@ if (!manualReservationDateKeys) {
   return;
 }
 
+if(discount.error){alert(discount.error);return;}
+if(discount.spec&&(!quoteIsCurrent||loadingManualReservationQuote)){alert("Wait for the updated discounted total.");return;}
 if (manualPaymentState === "PAID" && loadingManualReservationQuote) {
   alert("Pin&Go is still calculating the reservation total.");
   return;
 }
 
-if (manualPaymentState === "PAID" && !manualReservationQuote) {
+if (manualPaymentState === "PAID" && (!manualReservationQuote||!quoteIsCurrent)) {
   alert("Pin&Go must calculate the reservation total before marking it as paid.");
   return;
 }
@@ -1686,7 +1703,7 @@ if (manualPaymentState === "PAID" && !manualReservationQuote) {
     if (manualPaymentState === "STRIPE_LINK") {
       if (!stripeEnabled || manualStripeInFlight.current) return;
       const expectedAmountCents = quoteCents(manualReservationQuote?.totalAmount);
-      if (loadingManualReservationQuote || !expectedAmountCents) {
+      if (loadingManualReservationQuote || !quoteIsCurrent || !expectedAmountCents) {
         alert(spanishHost ? "Espera el total válido de la reserva." : "Wait for a valid reservation total.");
         return;
       }
@@ -1704,7 +1721,8 @@ if (manualPaymentState === "PAID" && !manualReservationQuote) {
           body: JSON.stringify({clientRequestId, expectedAmountCents,
             guestName: manualGuestName.trim(), guestEmail: manualGuestEmail.trim() || null,
             guestPhone: manualGuestPhone.trim() || null, preferredLanguage: manualGuestLanguage,
-            checkIn: manualReservationDateKeys.checkIn, checkOut: manualReservationDateKeys.checkOut}),
+            checkIn: manualReservationDateKeys.checkIn, checkOut: manualReservationDateKeys.checkOut,
+            ...(discount.spec?{manualDiscount:discount.spec}:{})}),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data?.error || "PAYMENT_REQUEST_NOT_CONFIRMED");
@@ -1713,6 +1731,7 @@ if (manualPaymentState === "PAID" && !manualReservationQuote) {
         sessionStorage.removeItem(key);
         setManualStripeRevision(n => n + 1);
         setManualGuestName(""); setManualGuestEmail(""); setManualGuestPhone("");
+        setManualDiscountKind("NONE");setManualDiscountValue("");
         setManualPaymentState("NONE"); setShowCreateReservationForm(false);
         setSelectedRange({start:null,end:null}); setMonthlySummaryResult(null); setCalendarReload(n => n + 1);
       } catch {
@@ -1739,6 +1758,7 @@ if (manualPaymentState === "PAID" && !manualReservationQuote) {
  checkIn: manualReservationDateKeys.checkIn,
 checkOut: manualReservationDateKeys.checkOut,
 paymentState: manualPaymentState,
+...(discount.spec?{manualDiscount:discount.spec,expectedAmountCents:Math.round(Number(manualReservationQuote.totalAmount)*100)}:{}),
 }),
         }
       );
@@ -1755,6 +1775,7 @@ paymentState: manualPaymentState,
       setManualGuestEmail("");
       setManualGuestPhone("");
       setManualGuestLanguage("en");
+      setManualDiscountKind("NONE");setManualDiscountValue("");
       setManualPaymentState("NONE");
       setShowCreateReservationForm(false);
       setSelectedRange({ start: null, end: null });
@@ -2308,6 +2329,16 @@ paymentState: manualPaymentState,
   {stripeEnabled && <option value="STRIPE_LINK">{spanishHost ? "Cobrar mediante Stripe" : "Collect payment via Stripe"}</option>}
 </select>
 
+{discountEnabled&&<>
+  <label htmlFor="manual-discount-kind" className="pgc-inlineActionLabel" style={styles.inlineActionLabel}>Optional accommodation discount</label>
+  <select id="manual-discount-kind" aria-label="Accommodation discount type" className="pgc-inlineActionInput" style={styles.inlineActionInput} value={manualDiscountKind} onChange={e=>{setManualDiscountKind(e.target.value as ManualDiscountKind);setManualDiscountValue("");}}>
+    <option value="NONE">No discount</option>
+    <option value="PERCENT">Percentage (%)</option>
+    <option value="FIXED">Fixed amount ($)</option>
+  </select>
+  {manualDiscountKind!=="NONE"&&<input aria-label={manualDiscountKind==="PERCENT"?"Discount percentage":"Discount amount in dollars"} type="number" min="0.01" step="0.01" max={manualDiscountKind==="PERCENT"?100:undefined} value={manualDiscountValue} onChange={e=>setManualDiscountValue(e.target.value)} placeholder={manualDiscountKind==="PERCENT"?"Discount %":"Discount $"} className="pgc-inlineActionInput" style={styles.inlineActionInput}/>}
+  {manualDiscountKind!=="NONE"&&<span style={styles.manualQuoteHint}>Applies to accommodation only. Taxes are recalculated.</span>}
+</>}
 <div className="pgc-manualQuoteCard" style={styles.manualQuoteCard}>
   <div className="pgc-manualQuoteHeader" style={styles.manualQuoteHeader}>
     <div>
@@ -2331,7 +2362,7 @@ paymentState: manualPaymentState,
     <div className="pgc-manualQuoteError" style={styles.manualQuoteError}>
       {manualReservationQuoteError}
     </div>
-  ) : manualReservationQuote ? (
+  ) : manualReservationQuote && quoteIsCurrent ? (
     <>
       <div className="pgc-manualQuoteTotal" style={styles.manualQuoteTotal}>
         {formatMoney(manualReservationQuote.totalAmount)}
@@ -2342,6 +2373,10 @@ paymentState: manualPaymentState,
         <span>
           Nightly: {formatMoney(manualReservationQuote.nightlySubtotal)}
         </span>
+        {manualReservationQuote.manualDiscountSnapshot&&<>
+          <span style={{color:"#166534",fontWeight:850}}>Discount: −{formatMoney(manualReservationQuote.accommodationDiscountTotal)}</span>
+          <span>Accommodation after discount: {formatMoney(manualReservationQuote.accommodationSubtotalAfterDiscount)}</span>
+        </>}
         <span>
           Cleaning: {formatMoney(manualReservationQuote.cleaningFee)}
         </span>
@@ -2371,7 +2406,7 @@ paymentState: manualPaymentState,
               <button
                 type="button"
                 onClick={handleCreateManualReservation}
-                disabled={savingManualReservation}
+                disabled={savingManualReservation||!!discount.error||(!!discount.spec&&(!quoteIsCurrent||loadingManualReservationQuote))}
                 className="pgc-primaryActionButton" style={styles.primaryActionButton}
               >
                 {manualPaymentState === "STRIPE_LINK"
