@@ -10,12 +10,26 @@ const input: CSSProperties = { width: "100%", padding: 8, border: "1px solid #cb
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label style={{ display: "grid", gap: 5 }}>{label}{children}</label>; }
 const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
 
+// A simple direct discount is an unrestricted length-of-stay rule starting at one night.
+// Never reinterpret advanced rules, date restrictions, or protective pricing limits.
+const isSimpleConfig = (config: Config) =>
+  config.combination === "BEST" && config.maxDiscountPercent === 100 &&
+  config.minimumFinalNightlyRate === 0 && (config.rules.length === 0 ||
+    (config.rules.length === 1 && config.rules.every(r =>
+      r.enabled && r.type === "LENGTH_OF_STAY" && r.threshold === 1 &&
+      !r.bookingFrom && !r.bookingTo && !r.stayFrom && !r.stayTo && r.excludedDates.length === 0)));
+const simpleRule = (percent: number, id: string = crypto.randomUUID()): Rule => ({
+  id, enabled: true, type: "LENGTH_OF_STAY", threshold: 1, percent,
+  bookingFrom: null, bookingTo: null, stayFrom: null, stayTo: null, excludedDates: [],
+});
+
 export function DirectBookingDiscountsCard({ propertyId }: { propertyId: string }) {
   return <Editor key={propertyId} propertyId={propertyId} />;
 }
 function Editor({ propertyId }: { propertyId: string }) {
   const [config, setConfig] = useState<Config | null>(null);
   const [version, setVersion] = useState(0);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -29,16 +43,27 @@ function Editor({ propertyId }: { propertyId: string }) {
     fetch(url, { credentials: "include", signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error("Unable to load discounts. Please try again.");
       return response.json();
-    }).then(data => { setConfig(data.config); setVersion(data.version); setError(""); })
+    }).then(data => { setConfig(data.config); setVersion(data.version); setAdvancedOpen(!isSimpleConfig(data.config)); setError(""); })
       .catch(err => { if (!controller.signal.aborted) setError(String(err.message)); });
     return () => controller.abort();
   }, [url, reload]);
   function change(next: Config) { setConfig(next); setPreview(null); setMessage(""); }
+  const simple = config !== null && isSimpleConfig(config);
+  const simplePercent = simple ? config?.rules[0]?.percent : undefined;
+  const invalidSimplePercent = simple && (
+    (config?.enabled && simplePercent === undefined) ||
+    (simplePercent !== undefined && (!Number.isFinite(simplePercent) || simplePercent <= 0 || simplePercent > 100))
+  );
+  function setSimplePercent(value: string) {
+    if (!config || !isSimpleConfig(config)) return;
+    const previous = config.rules[0];
+    change({ ...config, rules: value === "" ? [] : [simpleRule(Number(value), previous?.id)] });
+  }
   function updateRule(index: number, patch: Partial<Rule>) {
     if (config) change({ ...config, rules: config.rules.map((r, i) => i === index ? { ...r, ...patch } : r) });
   }
   async function request(action: "save" | "preview") {
-    if (!config) return;
+    if (!config || invalidSimplePercent) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const response = await fetch(url + (action === "preview" ? "/preview" : ""), { method: action === "save" ? "PUT" : "POST", credentials: "include",
@@ -54,11 +79,23 @@ function Editor({ propertyId }: { propertyId: string }) {
   }
   return <section className="property-edit-card" style={{ display: "grid", gap: 16 }}>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><h3 style={{ margin: 0 }}>{"Direct booking discounts"}</h3></div>
-    <p className="property-edit-help">{"Applied to the accommodation subtotal after calculating nightly rates. Cleaning, amenities and other charges are not discounted. Works with dynamic pricing on or off."}</p>
+    <p className="property-edit-help">Offer guests a discount when they book directly. It applies to accommodation after nightly pricing, not cleaning, amenities or other charges.</p>
     {error ? <div role="alert">{error} <button type="button" disabled={busy} onClick={() => setReload(r => r + 1)}>{"Reload"}</button></div> : null}
     {message ? <p role="status">{message}</p> : null}
     {!config ? <p>{"Loading settings…"}</p> : <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0, display: "grid", gap: 16 }}>
       <label><input type="checkbox" checked={config.enabled} onChange={e => change({ ...config, enabled: e.target.checked })} /> {"Enable discounts"}</label>
+      {!advancedOpen && simple ? <>
+        <Field label="Direct booking discount (%)"><input style={input} type="number" min="0.01" max="100" step="0.01" placeholder="10" value={simplePercent ?? ""} onChange={e => setSimplePercent(e.target.value)} /></Field>
+        <p className="property-edit-help">Applies to all direct stays, starting at one night. Works with dynamic pricing on or off.</p>
+        {simplePercent !== undefined && simplePercent > 0 && simplePercent <= 100 ? <div aria-live="polite" style={{ padding: 12, border: "1px solid #cbd5e1", borderRadius: 8 }}>
+          <strong>Example: accommodation of $500.00 becomes {money(500 * (1 - simplePercent / 100))}.</strong>
+          <p className="property-edit-help">Cleaning and amenities stay the same; taxes are recalculated.</p>
+        </div> : null}
+      </> : null}
+      {!advancedOpen && !simple ? <p>Advanced discount rules or limits are configured. Open Advanced options to review them; they will not be replaced by a single discount.</p> : null}
+      {invalidSimplePercent ? <p role="status">Enter a discount greater than 0% and no greater than 100% before saving or previewing.</p> : null}
+      <button type="button" aria-expanded={advancedOpen} aria-controls="direct-discount-advanced" onClick={() => setAdvancedOpen(open => !open)}>{advancedOpen ? "Hide advanced options" : "Advanced options"}</button>
+      {advancedOpen ? <div id="direct-discount-advanced" style={{ display: "grid", gap: 16 }}>
       <div style={grid}>
         <Field label={"Combining discount types"}><select style={input} value={config.combination} onChange={e => change({ ...config, combination: e.target.value as Config["combination"] })}>
           <option value="BEST">{"Best discount only"}</option><option value="STACK">{"Stack sequentially"}</option></select></Field>
@@ -80,10 +117,16 @@ function Editor({ propertyId }: { propertyId: string }) {
         <button type="button" onClick={() => change({ ...config, rules: config.rules.filter((_, n) => n !== i) })}>{"Remove level"}</button>
       </fieldset>)}
       <button type="button" disabled={config.rules.length >= 50} onClick={() => change({ ...config, rules: [...config.rules, { id: crypto.randomUUID(), enabled: true, type: "EARLY_BIRD", threshold: 30, percent: 5, bookingFrom: null, bookingTo: null, stayFrom: null, stayTo: null, excludedDates: [] }] })}>{"Add level"}</button>
+      </div> : null}
+      <details style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 12 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 600 }}>Preview actual dates (optional)</summary>
+        <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
       <div style={grid}><Field label="Check-in"><input style={input} type="date" value={checkIn} onChange={e => { setCheckIn(e.target.value); setPreview(null); }} /></Field><Field label="Check-out"><input style={input} type="date" value={checkOut} onChange={e => { setCheckOut(e.target.value); setPreview(null); }} /></Field></div>
-      <button type="button" disabled={!checkIn || !checkOut} onClick={() => void request("preview")}>{"Preview without saving"}</button>
+      <button type="button" disabled={!checkIn || !checkOut || invalidSimplePercent} onClick={() => void request("preview")}>{"Preview without saving"}</button>
       {preview ? <div role="status"><p>{"Original accommodation"}: {money(preview.accommodationSubtotalBeforeDiscount)}</p><p>{"Discount"}: −{money(preview.accommodationDiscountTotal)}</p><p>{"Discounted accommodation"}: {money(preview.accommodationSubtotalAfterDiscount)}</p><p>{"Cleaning"}: {money(preview.cleaningFee)} · {"Required amenities"}: {money(preview.amenitiesTotal)} · {"Taxes"}: {money(preview.taxesTotal)}</p><strong>Total: {money(preview.totalAmount)}</strong></div> : null}
-      <button className="property-edit-primary" type="button" onClick={() => void request("save")}>{busy ? "Processing…" : "Save discounts"}</button>
+        </div>
+      </details>
+      <button className="property-edit-primary" type="button" disabled={invalidSimplePercent} onClick={() => void request("save")}>{busy ? "Processing…" : "Save discounts"}</button>
     </fieldset>}
   </section>;
 }
