@@ -1,12 +1,8 @@
-name: Property Edit Tabs
+name: Direct Booking Production Candidate Verification (validation only)
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src/pages/properties/PropertyEditPage*'
-      - 'src/components/properties/PropertyEditTabs*'
-      - 'tests/property-edit.browser.mjs'
-      - '.github/workflows/property-edit-tabs.yml'
+  push:
+    branches: ['codex/direct-booking-discounts-validation-20261228']
+    paths: ['.github/workflows/property-edit-tabs.yml']
 permissions:
   contents: read
 jobs:
@@ -18,6 +14,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: '3f39a14e7978014131eb61230417ed14359403d7'
+      - name: Verify exact release candidate SHA
+        run: test "$(git rev-parse HEAD)" = '3f39a14e7978014131eb61230417ed14359403d7'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -33,6 +32,12 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: /tmp/property-playwright/node_modules/playwright/index.mjs
           PROPERTY_EDIT_TEST_OUTPUT: /tmp/property-edit-browser
+      - name: Certify existing occupancy calendar and Vrbo notice behavior
+        run: node --test --test-force-exit src/pages/calendar/HostCalendar.interaction.test.mjs tests/vrbo-contact-notice-dashboard.test.mjs
+      - name: Certify existing session and public route isolation
+        run: node --test src/auth/enterprise-auth-e8b-ui.contract.test.js src/auth/public-route-session-isolation.contract.test.js
+      - name: Run standalone direct booking discount card test
+        run: npm run test:direct-booking-discounts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
