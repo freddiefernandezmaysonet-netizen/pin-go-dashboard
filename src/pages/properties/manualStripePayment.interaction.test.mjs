@@ -24,24 +24,30 @@ const button=(name)=>[...document.querySelectorAll("button")].find(b=>b.textCont
 const request={id:"r1",propertyId:"p1",clientRequestId:"once",state:"AWAITING_PAYMENT",checkIn:"2027-02-14",checkOut:"2027-02-18",amountCents:43800,currency:"usd",canEmail:true};
 const goodLink={kind:"LINK",request,url:"https://checkout.stripe.com/c/pay/cs_fake",expiresAt:Math.floor(Date.now()/1000)+3600};
 function reply(data,ok=true){return {ok,json:async()=>data};}
-function mountPage(enabled,posts=[],calendarReads=[],management=false,discountEnabled=false){const root=createRoot(document.getElementById("root"));
+function mountPage(enabled,posts=[],calendarReads=[],management=false,discountEnabled=false,config={}){const quoteReads=config.quoteReads??[];const root=createRoot(document.getElementById("root"));
  globalThis.fetch=async(raw,options={})=>{const u=new URL(raw);const p=u.pathname;
  if(p.endsWith("manual-payment-requests")&&options.method==="POST"){
  posts.push(JSON.parse(options.body));return reply({...goodLink,request:{...request,amountCents:posts.at(-1).expectedAmountCents}});
  }
  if(p.endsWith("manual-payment-requests"))return reply({items:posts.length||management?[{...request,canCancel:true}]:[]});
+ if(p.endsWith("manual-reservations")&&options.method==="POST"){posts.push(JSON.parse(options.body));return reply({});}
  if(p.endsWith("manual-reservations/quote")){
+ const checkIn=u.searchParams.get("checkIn"),checkOut=u.searchParams.get("checkOut");
+ const nights=(Date.parse(checkOut)-Date.parse(checkIn))/86400000;
+ quoteReads.push({checkIn,checkOut});
  const kind=u.searchParams.get("manualDiscountKind"),valueMinor=Number(u.searchParams.get("manualDiscountValueMinor"));
- const base={totalAmount:438,nights:5,nightlySubtotal:400,cleaningFee:38,amenitiesTotal:0,taxesTotal:0};
+ const base={totalAmount:100*nights+38,nights,nightlySubtotal:100*nights,cleaningFee:38,amenitiesTotal:0,taxesTotal:0};
  if(!kind)return reply({item:base});
- const amount=kind==="PERCENT"?400*valueMinor/10000:valueMinor/100;
- return reply({item:{...base,totalAmount:438-amount,accommodationDiscountTotal:amount,accommodationSubtotalAfterDiscount:400-amount,manualDiscountSnapshot:{scope:"ACCOMMODATION",version:1,kind,valueMinor,appliedAmountCents:amount*100}}});
+ const amount=kind==="PERCENT"?base.nightlySubtotal*valueMinor/10000:valueMinor/100;
+ return reply({item:{...base,totalAmount:base.totalAmount-amount,accommodationDiscountTotal:amount,accommodationSubtotalAfterDiscount:base.nightlySubtotal-amount,manualDiscountSnapshot:{scope:"ACCOMMODATION",version:1,kind,valueMinor,appliedAmountCents:amount*100}}});
  }
- if(p.endsWith("nightly-rates"))return reply({rates:[]});
- if(p.endsWith("blocked-dates")||p.endsWith("/reservations")){calendarReads.push(p);return reply({items:[]});}
+ if(p.endsWith("nightly-rates")&&options.method!=="PUT")return reply({rates:[]});
+ if(p.endsWith("blocked-dates")&&options.method==="POST"){config.blockWrites?.push(JSON.parse(options.body));return reply({});}
+ if(p.endsWith("nightly-rates")&&options.method==="PUT"){config.rateWrites?.push(JSON.parse(options.body));return {...reply({}),text:async()=>"{}"};}
+ if(p.endsWith("blocked-dates")||p.endsWith("/reservations")){calendarReads.push(p);return reply({items:p.endsWith("/reservations")?(config.reservations??[]):[]});}
  return reply({item:{id:"p1",baseNightlyRate:159,manualStripePaymentEnabled:enabled,manualStripePaymentManagementEnabled:management,manualReservationDiscountEnabled:discountEnabled}});
  };
- return {root,async render(){await act(async()=>root.render(React.createElement(MemoryRouter,{initialEntries:["/calendar?from=2027-02-14&to=2027-02-18"]},React.createElement(direct.PropertyCalendarPage,{propertyId:"p1",view:"actions"}))));await act(async()=>button("Create Reservation").click());}};
+ return {root,async render(){await act(async()=>root.render(React.createElement(MemoryRouter,{initialEntries:[config.route??"/calendar?from=2027-02-14&to=2027-02-18"]},React.createElement(direct.PropertyCalendarPage,{propertyId:"p1",view:config.view??"actions"}))));if(config.open!==false)await act(async()=>button("Create Reservation").click());}};
 }
 test("feature disabled preserves exactly the two legacy payment options",async()=>{
  const {root,render}=mountPage(false);try{await render();const s=[...document.querySelectorAll("select")].find(s=>[...s.options].some(x=>x.value==="NONE"));assert.deepEqual([...s.options].map(x=>x.value),["NONE","PAID"]);assert.ok(!document.querySelector('[aria-label="Stripe payment requests"]'));}finally{await act(async()=>root.unmount());}
@@ -60,7 +66,7 @@ test("English host calendar remains English with Spanish browser; optional Strip
  }finally{await act(async()=>root.unmount());}
 });
 test("new Stripe submit uses dedicated endpoint, frozen cents, idempotency key, no legacy POST",async()=>{
- const posts=[],calendarReads=[];const {root,render}=mountPage(true,posts,calendarReads);try{
+ const posts=[],calendarReads=[],quoteReads=[];const {root,render}=mountPage(true,posts,calendarReads,false,false,{quoteReads});try{
  await render();const name=document.querySelector('input[placeholder="Guest name"]');
  const setter=Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set;
  await act(async()=>{setter.call(name,"Fixture guest");name.dispatchEvent(new dom.window.Event("input",{bubbles:true}));});
@@ -71,7 +77,7 @@ test("new Stripe submit uses dedicated endpoint, frozen cents, idempotency key, 
  assert.ok(calendarReads.slice(readsBefore).some(path=>path.endsWith("blocked-dates")), "Refresh blocked dates after Stripe hold");
  assert.ok(calendarReads.slice(readsBefore).some(path=>path.endsWith("/reservations")), "Refresh reservations after Stripe hold");
  assert.equal(posts.length,1);assert.equal(posts[0].expectedAmountCents,43800);assert.equal(posts[0].guestName,"Fixture guest");
- assert.ok(posts[0].clientRequestId);assert.equal(posts[0].checkIn,"2027-02-14");assert.equal(posts[0].checkOut,"2027-02-19");
+ assert.deepEqual(quoteReads.at(-1),{checkIn:"2027-02-14",checkOut:"2027-02-18"});assert.ok(posts[0].clientRequestId);assert.equal(posts[0].checkIn,"2027-02-14");assert.equal(posts[0].checkOut,"2027-02-18");
  assert.ok(!("paymentState" in posts[0]));assert.match(document.body.textContent,/Awaiting payment/);
  }finally{await act(async()=>root.unmount());}
 });
@@ -131,6 +137,65 @@ test("paused issuance preserves an existing request and cancel control without s
   assert.equal(cancelCalls,1);assert.match(document.body.textContent,/Solicitud cerrada sin pago/);
  }finally{await act(async()=>root.unmount());}
 });
+
+const cell=date=>document.querySelector(`[data-calendar-date="${date}"]`);
+const dateInputs=()=>[...document.querySelectorAll('input[type="date"]')];
+async function changeInput(input,value){
+ const setter=Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value").set;
+ await act(async()=>{setter.call(input,value);input.dispatchEvent(new dom.window.Event("input",{bubbles:true}));input.dispatchEvent(new dom.window.Event("change",{bubbles:true}));});
+}
+test("single calendar selects actual checkout even if another reservation begins that day; quotes and unpaid submit use four nights",async()=>{
+ const posts=[],quoteReads=[];
+ const {root,render}=mountPage(true,posts,[],false,false,{view:"single",route:"/calendar?from=2027-02-01",quoteReads,reservations:[{id:"next",status:"ACTIVE",checkIn:"2027-02-18",checkOut:"2027-02-20"}]});
+ try{
+  await render();
+  assert.ok(button("Create Reservation").disabled);assert.equal(quoteReads.length,0);
+  await act(async()=>cell("2027-02-14").click());
+  assert.equal(dateInputs()[0].value,"2027-02-14");assert.equal(dateInputs()[1].value,"");
+  assert.ok(button("Create Reservation").disabled);assert.equal(quoteReads.length,0);
+  await act(async()=>cell("2027-02-18").click());
+  assert.equal(dateInputs()[1].value,"2027-02-18");
+  assert.match(cell("2027-02-18").getAttribute("aria-label"),/Check-out.*Booked/);
+  assert.notEqual(cell("2027-02-18").style.background,cell("2027-02-17").style.background);
+  assert.deepEqual(quoteReads.at(-1),{checkIn:"2027-02-14",checkOut:"2027-02-18"});
+  assert.match(document.body.textContent,/4 nights/);assert.match(document.body.textContent,/\$438\.00/);
+  assert.ok(!button("Block Dates"));assert.ok(!button("Manual Rate"));
+  await changeInput(document.querySelector('input[placeholder="Guest name"]'),"Fixture guest");
+  await act(async()=>button("Create Reservation").click());
+  assert.equal(posts.length,1);assert.equal(posts[0].checkOut,"2027-02-18");assert.equal(posts[0].paymentState,"NONE");
+ }finally{await act(async()=>root.unmount());}
+});
+test("manual paid date fields reject equal and reversed dates; cross-month one-night checkout is exact",async()=>{
+ const posts=[],quoteReads=[];
+ const {root,render}=mountPage(true,posts,[],false,false,{view:"actions",route:"/calendar?from=2027-01-31&to=2027-01-31",quoteReads});
+ try{
+  await render();assert.equal(dateInputs()[1].value,"");assert.ok(button("Create Reservation").disabled);
+  await changeInput(dateInputs()[1],"2027-01-31");assert.ok(button("Create Reservation").disabled);assert.equal(quoteReads.length,0);
+  await changeInput(dateInputs()[1],"2027-01-30");assert.ok(button("Create Reservation").disabled);assert.equal(quoteReads.length,0);
+  await changeInput(dateInputs()[1],"2027-02-01");assert.deepEqual(quoteReads.at(-1),{checkIn:"2027-01-31",checkOut:"2027-02-01"});assert.match(document.body.textContent,/1 night/);assert.match(document.body.textContent,/\$138\.00/);
+  await changeInput(document.querySelector('input[placeholder="Guest name"]'),"Fixture guest");
+  const pay=[...document.querySelectorAll("select")].find(s=>[...s.options].some(o=>o.value==="PAID"));
+  pay.value="PAID";await act(async()=>pay.dispatchEvent(new dom.window.Event("change",{bubbles:true})));
+  await act(async()=>button("Create Reservation").click());assert.equal(posts.length,1);assert.equal(posts[0].checkIn,"2027-01-31");assert.equal(posts[0].checkOut,"2027-02-01");assert.equal(posts[0].paymentState,"PAID");
+ }finally{await act(async()=>root.unmount());}
+});
+test("cancel manual mode preserves original inclusive block and nightly-rate selection",async()=>{
+ const blockWrites=[],rateWrites=[];
+ const {root,render}=mountPage(false,[],[],false,false,{view:"single",route:"/calendar?from=2027-02-01",open:false,blockWrites,rateWrites});
+ try{
+  await render();await act(async()=>cell("2027-02-14").click());await act(async()=>cell("2027-02-18").click());
+  await act(async()=>button("Create Reservation").click());assert.equal(dateInputs()[1].value,"2027-02-18");
+  await changeInput(dateInputs()[1],"2027-02-17");
+  await act(async()=>button("Cancel").click());await act(async()=>button("Block Dates").click());
+  assert.deepEqual(blockWrites,[{startDate:"2027-02-14",endDate:"2027-02-19",reason:"Calendar block"}]);
+  await act(async()=>cell("2027-02-14").click());await act(async()=>cell("2027-02-18").click());
+  await act(async()=>button("Manual Rate").click());
+  await changeInput(document.querySelector('input[placeholder="199.00"]'),"99");
+  await act(async()=>button("Apply Manual Rate").click());
+  assert.deepEqual(rateWrites[0].rates.map(r=>r.date),["2027-02-14","2027-02-15","2027-02-16","2027-02-17","2027-02-18"]);
+ }finally{await act(async()=>root.unmount());}
+});
+
 test.after(()=>{dom.window.close();rmSync(temp,{recursive:true,force:true});});
 test("cancellation requires confirmation; uncertain outcome hides link, confirmed unpaid closes",async()=>{
  let state="AWAITING_PAYMENT",cancelRequested=false,posts=0;
