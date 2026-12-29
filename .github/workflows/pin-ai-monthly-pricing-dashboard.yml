@@ -1,0 +1,45 @@
+name: Pin AI monthly pricing dashboard certification
+on:
+  pull_request:
+    branches:
+      - release/manual-reservation-discount-dec28-71a67be
+      - main
+    paths:
+      - 'src/pages/Landing*'
+      - 'src/components/HaasConfigurator.tsx'
+      - 'src/pages/auth/SignupPage.tsx'
+      - 'src/api/pinAIActivation.ts'
+      - 'src/components/properties/PinAI*'
+      - 'src/components/properties/pinAI*'
+      - 'src/pages/admin/AdminPinAIActivationPage.tsx'
+      - 'tests/landing*'
+      - 'home.html'
+      - '.github/workflows/pin-ai-monthly-pricing-dashboard.yml'
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: node --test tests/landing-knowledge.test.mjs src/components/properties/pinAISettings.interaction.test.mjs
+      - run: npm install --prefix /tmp/landing-playwright --no-audit --no-fund playwright@1.58.2
+      - run: node /tmp/landing-playwright/node_modules/playwright/cli.js install chromium --only-shell
+      - run: node tests/landing.browser.mjs
+        env:
+          PLAYWRIGHT_MODULE: /tmp/landing-playwright/node_modules/playwright/index.mjs
+          LANDING_TEST_OUTPUT: /tmp/landing-browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: monthly-pricing-test-screenshots
+          path: /tmp/landing-browser

@@ -14,8 +14,9 @@ export function PinAIBillingCard() {
   const query = useQuery({ queryKey: ["pin-ai-billing", orgId, user?.id], enabled: isReady,
     queryFn: ({ signal }) => getPinAIFeeOverview(signal), retry: false });
   return <section aria-labelledby="pin-ai-billing-title" style={styles.card}>
-    <h2 id="pin-ai-billing-title" style={styles.title}>Pin AI · Reservation charges</h2>
-    {query.data?.billingTerms?.collectionMethod === "DIRECT_APPLICATION_FEE_OR_MEMBERSHIP"
+    <h2 id="pin-ai-billing-title" style={styles.title}>{query.data?.monthly?"Pin AI · Billing":"Pin AI · Reservation charges"}</h2>
+    {query.data?.monthly?<><p style={styles.description}>Monthly Pin AI subscriptions are independent of your base membership. USD $10.00 per enabled property per month plus applicable taxes. HaaS includes Pin AI at no additional cost.</p>{query.data.monthly.length?<ul style={styles.totals}>{query.data.monthly.map(m=><li key={m.propertyId}>{m.propertyName} · {money(m.amountCents)}/month · {m.state==="PAID"?(m.cancelAtPeriodEnd?"Renewal stopped":"Paid"):"Review status in property settings"}</li>)}</ul>:<p style={styles.empty}>No monthly subscriptions recorded.</p>}<p style={styles.label}>Previous reservation-based billing records</p></>:null}
+    {query.data?.monthly ? <p style={styles.description}>Historic reservation fees and any outstanding legacy terms remain separate from the monthly subscriptions above.</p> : query.data?.billingTerms?.collectionMethod === "DIRECT_APPLICATION_FEE_OR_MEMBERSHIP"
       ? <p style={styles.description}>USD $1.00 per new reservation with Pin AI enabled. Direct Booking fees are deducted from the host’s reservation proceeds; OTA and manual reservation fees are included in the next Pin&Go membership invoice. Cancelled reservations have no net Pin AI fee. Exempt properties remain free.</p>
       : <p style={styles.description}>USD $1.00 per reservation with Pin AI enabled, from any source, starting 24 hours before check-in. It is debited from your available Stripe Connect balance. If the balance is insufficient, the charge remains pending.</p>}
     {query.isPending ? <p role="status" style={styles.description}>Loading charges…</p> : null}
