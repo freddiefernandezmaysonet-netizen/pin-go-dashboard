@@ -99,7 +99,7 @@ test('calendar and date controls appear before the single expanded Mission Contr
   const mission = source.indexOf('<div className="pgc-missionControlCard" style={styles.missionControlCard}>');
   assert.ok(mission > 0);
   assert.equal(source.split('<div className="pgc-missionControlCard" style={styles.missionControlCard}>').length-1,1);
-  for (const marker of ['<div className="pgc-calendarToolbar" style={styles.calendarToolbar}>','<div className="pgc-calendarGrid" style={styles.calendarGrid}>','{hasSelectedRange && (','{selectedDay && (']) {
+  for (const marker of ['<div className="pgc-calendarToolbar" style={styles.calendarToolbar}>','<div className="pgc-calendarGrid" style={styles.calendarGrid}>','<div className="pgc-rangeActionPanel" style={styles.rangeActionPanel}>','{selectedDay && (']) {
     const position = source.indexOf(marker);
     assert.ok(position >= 0 && position < mission,marker+' must remain above Mission Control');
   }
