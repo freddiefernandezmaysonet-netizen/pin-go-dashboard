@@ -231,3 +231,19 @@ async function mountMonthly(t,haas="NOT_INCLUDED",overrides={}){
 test("new monthly dashboard displays the full fee and requires consent before Checkout",async t=>{const h=await mountMonthly(t);assert.match(h.container.textContent,/USD \$10.00 per enabled property per month/);assert.equal(h.button("Activate with Stripe").disabled,true);await act(async()=>h.checkbox().click());await act(async()=>h.button("Activate with Stripe").click());await settle(()=>h.writes.length===1);assert.deepEqual(h.writes[0].body,{expectedRevision:0,organizationRevision:1,acceptedTermsVersion:"pin-ai-usd-10-property-monthly-v3",language:"en"});assert.match(h.writes[0].url,/\/checkout$/);});
 test("HaaS shows included Pin AI; activation calls included route, never Checkout",async t=>{const h=await mountMonthly(t,"INCLUDED");assert.match(h.container.textContent,/Included in your HaaS membership/);assert.equal(h.button("Activate with Stripe"),undefined);assert.equal(h.button("Enable included Pin AI").disabled,true);await act(async()=>h.checkbox().click());await act(async()=>h.button("Enable included Pin AI").click());await settle(()=>h.container.textContent.includes("Enabled · included in HaaS"));assert.match(h.writes[0].url,/\/included$/);assert.equal(h.writes[0].body.acceptedTermsVersion,"pin-ai-haas-included-v3");});
 test("confirmed paid coverage and cancel status are distinct from processing",()=>{const view={exempt:false,haas:"NOT_INCLUDED",monthly:{state:"PAYMENT_PENDING"}};assert.equal(monthlyPinAIStatus(view),"Payment confirmation pending");assert.equal(monthlyPinAIStatus({...view,monthly:{state:"PAID",paidThrough:"2030-01-01",cancelAtPeriodEnd:true}}),"Enabled · ends at renewal");});
+
+test("verified HaaS can activate after a canceled monthly membership without another checkout",async t=>{
+ const terminal=await mountMonthly(t,"INCLUDED",{monthly:{state:"CANCELED",canCancel:false,cancelAtPeriodEnd:true,paidThrough:"2026-12-20T00:00:00Z",revision:1}});
+ assert.ok(terminal.button("Enable included Pin AI"));assert.equal(terminal.button("Activate with Stripe"),undefined);
+ await act(async()=>terminal.checkbox().click());await act(async()=>terminal.button("Enable included Pin AI").click());await settle(()=>terminal.writes.length===1);assert.match(terminal.writes[0].url,/\/included$/);
+});
+test("verified HaaS with active monthly billing must cancel before switching",async t=>{
+ const h=await mountMonthly(t,"INCLUDED",{monthly:{state:"PAID",canCancel:true,cancelAtPeriodEnd:false,paidThrough:"2030-01-01T00:00:00Z",revision:1}});
+ assert.equal(h.button("Enable included Pin AI"),undefined);assert.equal(h.button("Activate with Stripe"),undefined);assert.ok(h.button("Stop monthly renewal"));
+});
+
+test("verified HaaS can activate after a provider-confirmed expired checkout",async t=>{
+ const h=await mountMonthly(t,"INCLUDED",{monthly:{state:"CHECKOUT_EXPIRED",canCancel:false,cancelAtPeriodEnd:false,paidThrough:null,revision:1}});
+ assert.ok(h.button("Enable included Pin AI"));assert.equal(h.button("Activate with Stripe"),undefined);
+ await act(async()=>h.checkbox().click());await act(async()=>h.button("Enable included Pin AI").click());await settle(()=>h.writes.length===1);assert.match(h.writes[0].url,/\/included$/);
+});
