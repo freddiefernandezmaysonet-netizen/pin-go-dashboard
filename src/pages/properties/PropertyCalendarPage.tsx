@@ -64,6 +64,7 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
   const [selectedDay, setSelectedDay] = useState<Date | null>(view === "single" ? null : initialDay);
   const [showCreateReservationForm, setShowCreateReservationForm] =
     useState(false);
+  const [manualStay, setManualStay] = useState({ checkIn: "", checkOut: "" });
   const [manualGuestName, setManualGuestName] = useState("");
   const [manualGuestEmail, setManualGuestEmail] = useState("");
   const [manualGuestPhone, setManualGuestPhone] = useState("");
@@ -283,10 +284,30 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
     });
   }
 
+  function openManualReservation() {
+    const checkIn = selectedRange.start ? getDateKey(selectedRange.start) : "";
+    const end = selectedRange.end ? getDateKey(selectedRange.end) : "";
+    // The last selected date is departure, never an additional overnight stay.
+    setManualStay({ checkIn, checkOut: end > checkIn ? end : "" });
+    setShowSetRateForm(false);
+    setShowCreateReservationForm(true);
+  }
+
   function handleDayClick(day: Date) {
     if (startOfDay(day) < today) return;
 
     setSelectedDay(day);
+    if (showCreateReservationForm) {
+      if (savingManualReservation) return;
+      const date = getDateKey(day);
+      const choosingDeparture = manualStay.checkIn && !manualStay.checkOut && date > manualStay.checkIn;
+      if (choosingDeparture) {
+        setManualStay({ ...manualStay, checkOut: date });
+      } else if (!getReservationForDay(day) && !getBlockedDateForDay(day)) {
+        setManualStay({ checkIn: date, checkOut: "" });
+      }
+      return;
+    }
 
     setSelectedRange((current) => {
       if (!current.start || current.end) {
@@ -302,6 +323,11 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
   }
 
   function isDayInSelectedRange(day: Date) {
+    if (showCreateReservationForm) {
+      const key = getDateKey(day);
+      return !!manualStay.checkIn && key >= manualStay.checkIn &&
+        (manualStay.checkOut ? key < manualStay.checkOut : key === manualStay.checkIn);
+    }
     if (!selectedRange.start) return false;
 
     const dayKey = getDateKey(day);
@@ -324,19 +350,16 @@ export function PropertyCalendarPage({ view = "combined", propertyId }: { view?:
       : `${format(selectedRange.start, "MMM d, yyyy")}`
     : "";
 
-const manualReservationDateKeys = useMemo(() => {
-  if (!selectedRange.start) return null;
-
-  const checkOutDate = addDays(
-    selectedRange.end ?? selectedRange.start,
-    1
-  );
-
-  return {
-    checkIn: format(selectedRange.start, "yyyy-MM-dd"),
-    checkOut: format(checkOutDate, "yyyy-MM-dd"),
-  };
-}, [selectedRange.start, selectedRange.end]);
+  const todayKey = getDateKey(today);
+  const manualReservationDateKeys = useMemo(() => {
+    const { checkIn, checkOut } = manualStay;
+    return validDate(checkIn) && validDate(checkOut) &&
+      checkIn >= todayKey && checkOut > checkIn
+      ? { checkIn, checkOut } : null;
+  }, [manualStay.checkIn, manualStay.checkOut, todayKey]);
+  const manualNights = manualReservationDateKeys
+    ? (Date.parse(manualReservationDateKeys.checkOut) - Date.parse(manualReservationDateKeys.checkIn)) / 86400000
+    : 0;
 const discountKind=discount.spec?.kind??"",discountMinor=discount.spec?.valueMinor??0;
 const expectedManualQuoteKey=JSON.stringify([id,manualReservationDateKeys?.checkIn,manualReservationDateKeys?.checkOut,discountKind,discountMinor]);
 const quoteIsCurrent=manualQuoteKey===expectedManualQuoteKey&&manualDiscountQuoteMatches(manualReservationQuote,discount.spec);
@@ -1676,7 +1699,7 @@ const selectedOccupancy = (() => {
   }
 
   async function handleCreateManualReservation() {
-    if (!id || !selectedRange.start) return;
+    if (!id || savingManualReservation) return;
 
     if (!manualGuestName.trim()) {
       alert("Guest name is required");
@@ -2005,6 +2028,21 @@ paymentState: manualPaymentState,
         </div>
       )}
       {(view === "combined" || view === "single") && <>
+      {(!hasSelectedRange && !showCreateReservationForm) && (
+        <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
+          <button type="button" className="pgc-primaryActionButton" style={styles.primaryActionButton} onClick={openManualReservation}>
+            Create Reservation
+          </button>
+        </div>
+      )}
+      {showCreateReservationForm && (
+        <div style={{ marginTop: 16, ...styles.rangeActionSubtitle }} aria-live="polite">
+          {manualStay.checkIn ? `Check-in: ${manualStay.checkIn}` : "Select check-in"}
+          {" · "}
+          {manualStay.checkOut ? `Check-out: ${manualStay.checkOut}` : "Select check-out"}
+          {manualNights > 0 ? ` · ${manualNights} night${manualNights === 1 ? "" : "s"}` : ""}
+        </div>
+      )}
       <div className="pgc-calendarToolbar" style={styles.calendarToolbar}>
         <button
           type="button"
@@ -2055,22 +2093,25 @@ paymentState: manualPaymentState,
           const rateReason = getRateReasonForDay(day, rate);
           const displayRate = getDisplayRateForDay(day, rate);
           const selected = isDayInSelectedRange(day);
+          const stayEndpoint = showCreateReservationForm
+            ? dateKey === manualStay.checkOut ? "Check-out" : dateKey === manualStay.checkIn ? "Check-in" : ""
+            : "";
 
           return (
             <div
               key={day.toISOString()}
               onClick={() => {
-                if (reservation?.id) {
+                if (reservation?.id && !showCreateReservationForm) {
                   navigate(`/reservations/${reservation.id}`);
                   return;
                 }
 
                 handleDayClick(day);
               }}
-              className="pgc-dayCard" data-calendar-date={dateKey} role="button" tabIndex={0} aria-pressed={selected} aria-label={`${format(day, "EEEE, MMMM d, yyyy")}. ${status}. Nightly rate ${status === "Blocked" ? "$0" : displayRate !== null ? `$${displayRate.toFixed(0)}` : "unavailable"}. ${reservation?.guestName || blockedDate?.reason || rateReason || ""}${reservation?.reservationNumber ? `. ${reservation.reservationNumber}` : ""}`} title={`${dateKey} · ${status} · ${status === "Blocked" ? "$0" : displayRate !== null ? `$${displayRate.toFixed(0)}` : "—"} · ${reservation?.guestName || blockedDate?.reason || rateReason || ""}`} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.currentTarget.click(); } }} style={{
+              className="pgc-dayCard" data-calendar-date={dateKey} role="button" tabIndex={0} aria-pressed={selected || !!stayEndpoint} aria-label={`${format(day, "EEEE, MMMM d, yyyy")}. ${stayEndpoint ? stayEndpoint + ". " : ""}${status}. Nightly rate ${status === "Blocked" ? "$0" : displayRate !== null ? `$${displayRate.toFixed(0)}` : "unavailable"}. ${reservation?.guestName || blockedDate?.reason || rateReason || ""}${reservation?.reservationNumber ? `. ${reservation.reservationNumber}` : ""}`} title={`${dateKey} · ${status} · ${status === "Blocked" ? "$0" : displayRate !== null ? `$${displayRate.toFixed(0)}` : "—"} · ${reservation?.guestName || blockedDate?.reason || rateReason || ""}`} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.currentTarget.click(); } }} style={{
                 ...styles.dayCard,
                 opacity: !isSameMonth(day, month) || isPastDay ? 0.45 : 1,
-                borderColor: selected
+                borderColor: selected || stayEndpoint
                   ? "#8b5cf6"
                   : status === "Blocked"
                   ? "#fca5a5"
@@ -2098,6 +2139,9 @@ paymentState: manualPaymentState,
                 />
               </div>
 
+              {stayEndpoint && (
+                <div style={{ fontSize: 11, fontWeight: 850, color: "#6d28d9", overflowWrap: "anywhere" }}>{stayEndpoint}</div>
+              )}
               <div
                 className="pgc-dayRate" style={{
                   ...styles.dayRate,
@@ -2175,8 +2219,9 @@ paymentState: manualPaymentState,
           revision={manualStripeRevision} initial={manualStripeInitial} issuanceEnabled={stripeEnabled} onChanged={() => { setMonthlySummaryResult(null); setCalendarReload(n => n + 1); }} />
       )}
       {view !== "mission" && <>
-      {hasSelectedRange && (
+      {(hasSelectedRange || showCreateReservationForm) && (
         <div className="pgc-rangeActionPanel" style={styles.rangeActionPanel}>
+          {!showCreateReservationForm && <>
           <div>
             <div className="pgc-rangeActionTitle" style={styles.rangeActionTitle}>Range selected</div>
             <div className="pgc-rangeActionSubtitle" style={styles.rangeActionSubtitle}>{selectedRangeLabel}</div>
@@ -2202,8 +2247,7 @@ paymentState: manualPaymentState,
               type="button"
               className="pgc-primaryActionButton" style={styles.primaryActionButton}
               onClick={() => {
-                setShowCreateReservationForm((value) => !value);
-                setShowSetRateForm(false);
+                openManualReservation();
               }}
             >
               Create Reservation
@@ -2276,9 +2320,40 @@ paymentState: manualPaymentState,
             </div>
           )}
 
+          </>}
           {showCreateReservationForm && (
             <div className="pgc-inlineActionForm" style={styles.inlineActionForm}>
               <div className="pgc-inlineActionLabel" style={styles.inlineActionLabel}>Create manual reservation</div>
+              <div style={{ width: "100%", display: "flex", flexWrap: "wrap", alignItems: "end", gap: 10 }}>
+                <label style={{ display: "grid", gap: 4 }}>
+                  <span style={styles.inlineActionLabel}>Check-in</span>
+                  <input type="date" value={manualStay.checkIn} min={format(today, "yyyy-MM-dd")}
+                    disabled={savingManualReservation}
+                    onChange={e => {
+                      const checkIn = e.target.value;
+                      setManualStay(current => ({ checkIn, checkOut: checkIn && current.checkOut > checkIn ? current.checkOut : "" }));
+                    }}
+                    className="pgc-inlineActionInput" style={styles.inlineActionInput} />
+                </label>
+                <label style={{ display: "grid", gap: 4 }}>
+                  <span style={styles.inlineActionLabel}>Check-out</span>
+                  <input type="date" value={manualStay.checkOut}
+                    min={validDate(manualStay.checkIn) ? getDateKey(addDays(new Date(manualStay.checkIn + "T12:00:00"), 1)) : undefined}
+                    disabled={savingManualReservation || !validDate(manualStay.checkIn)}
+                    onChange={e => setManualStay(current => ({ ...current, checkOut: e.target.value }))}
+                    className="pgc-inlineActionInput" style={styles.inlineActionInput} />
+                </label>
+                <span style={styles.rangeActionSubtitle} aria-live="polite">
+                  {manualNights > 0 ? `${manualNights} night${manualNights === 1 ? "" : "s"}` : "Select check-in and check-out"}
+                </span>
+                <button type="button" className="pgc-clearButton" style={styles.clearButton} disabled={savingManualReservation}
+                  onClick={() => { setShowCreateReservationForm(false); setManualStay({ checkIn: "", checkOut: "" }); }}>
+                  Cancel
+                </button>
+              </div>
+              <div style={{ ...styles.manualQuoteHint, width: "100%" }}>
+                Select arrival and departure on the calendar or enter the dates above. Check-out is not an overnight stay.
+              </div>
 
               <input
                 type="text"
@@ -2406,7 +2481,7 @@ paymentState: manualPaymentState,
               <button
                 type="button"
                 onClick={handleCreateManualReservation}
-                disabled={savingManualReservation||!!discount.error||(!!discount.spec&&(!quoteIsCurrent||loadingManualReservationQuote))}
+                disabled={savingManualReservation||!manualReservationDateKeys||!!discount.error||(!!discount.spec&&(!quoteIsCurrent||loadingManualReservationQuote))}
                 className="pgc-primaryActionButton" style={styles.primaryActionButton}
               >
                 {manualPaymentState === "STRIPE_LINK"
