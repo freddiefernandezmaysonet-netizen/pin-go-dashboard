@@ -15,6 +15,9 @@ type Passcode = {
   id: string;
   method: string;
   status: string;
+  scheduledWindowEnded?: boolean;
+  removalUnconfirmed?: boolean;
+  removalRecoveryExhausted?: boolean;
   startsAt: string;
   endsAt: string;
   codeMasked: string | null;
@@ -1854,7 +1857,16 @@ export function ReservationDetailPage() {
                   </div>
 
                   <div>
-                    <b>Status:</b> {statusPill(p.status)}
+                    <b>Status:</b>{" "}
+                    {p.scheduledWindowEnded && p.removalUnconfirmed
+                      ? statusPill("WINDOW ENDED")
+                      : statusPill(p.status)}
+                    {p.scheduledWindowEnded && p.removalUnconfirmed && (
+                      <div style={mutedStyle()}>
+                        Device removal unconfirmed.
+                        {p.removalRecoveryExhausted ? " Automatic removal attempts exhausted." : ""}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
