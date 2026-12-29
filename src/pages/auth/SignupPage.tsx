@@ -16,17 +16,18 @@ export default function SignupPage() {
   const yearly=!haas && billingInterval==='yearly';
   const [mobile,setMobile]=useState(false);const busy=useRef(false);
   useEffect(()=>{const check=()=>setMobile(innerWidth<900);check();window.addEventListener('resize',check);return()=>window.removeEventListener('resize',check);},[]);
-  const amount = haas && validSelection ? prices[model][term] : yearly ? 399.90 : 39.99;
+  const amount = haas && validSelection ? prices[model][term] : yearly ? 299.90 : 29.99;
   async function submit(e:React.FormEvent){
     e.preventDefault();if(busy.current || !validSelection)return;busy.current=true;setSubmitting(true);setError('');
     try {
       const response=await fetch(`${API_BASE}/api/public/signup-checkout`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
         ...fields,email:fields.email.trim().toLowerCase(),organizationName:fields.organizationName.trim(),fullName:fields.fullName.trim(),phone:fields.phone.trim(),
-        lang:es?'es':'en',plan:haas?'haas':'platform',locks:haas?1:locks,billingInterval:haas?'monthly':billingInterval,contractOption:haas?(term===12?'contract_12_lock':'contract_24_lock'):'standard',
+        lang:es?'es':'en',plan:haas?'haas':'platform',...(haas?{}:{platformCatalogVersion:'basic-monthly-v2'}),locks:haas?1:locks,billingInterval:haas?'monthly':billingInterval,contractOption:haas?(term===12?'contract_12_lock':'contract_24_lock'):'standard',
         haasSelection:haas?{plan:'haas',lock:model,termMonths:term,smartDevices:'none'}:null,
       })});
       const data=await response.json();
       if(!response.ok || !data.url){
+        if(data.error==='PLATFORM_PRICING_CHANGED')throw new Error(t('Los precios se están actualizando. Recarga esta página antes de continuar.','Pricing is being updated. Reload this page before continuing.'));
         if(data.error==='Account already exists')throw new Error(t('Ya existe una cuenta con este correo. Inicia sesión o utiliza otro correo.','An account already exists with this email. Sign in or use another email.'));
         if(data.error==='WEAK_PASSWORD')throw new Error(t('La contraseña no cumple los requisitos indicados. Evita incluir tu correo, nombre u organización.','The password does not meet the listed requirements. Avoid your email, name or organization.'));
         throw new Error(t('No se pudo iniciar el pago. Revisa tus datos e inténtalo nuevamente.','Could not start checkout. Check your details and try again.'));
@@ -49,7 +50,7 @@ export default function SignupPage() {
           {validSelection && <><strong style={{fontSize:30}}>${amount.toFixed(2)}</strong><span>{yearly?t(' / año + impuestos',' / year + taxes'):t(' / mes + impuestos',' / month + taxes')}</span></>}
           <p>{haas?t(`Contrato de ${term} meses · una cerradura.`,`A ${term}-month agreement · one lock.`):yearly?t('Por cerradura · pago anual.','Per lock · annual payment.'):t('Por cerradura · pago mensual.','Per lock · monthly payment.')}</p>
           {haas && <p>{t('Incluye Pin&Go y el alquiler del hardware. Coordinaremos contigo la instalación.','Includes Pin&Go and hardware rental. We will coordinate installation with you.')}</p>}
-          <p style={{fontSize:13,color:'#cbd5e1'}}>{t('Pin AI opcional: $1.00 por reservación. Verificación de identidad con selfie: $2.50 por verificación utilizada.','Optional Pin AI: $1.00 per reservation. Identity Check with selfie: $2.50 per verification used.')}</p>
+          <p style={{fontSize:13,color:'#cbd5e1'}}>{haas?t('Pin AI incluido en tu membresía HaaS; sin cargos adicionales por mes ni por reservación. Verificación de identidad con selfie: $2.50 por verificación utilizada.','Pin AI included in your HaaS membership; no additional monthly or per-reservation Pin AI fee. Identity Check with selfie: $2.50 per verification used.'):t('Pin AI opcional: $10 mensuales por propiedad activada. Sin cargo por reservación; se activa después de crear la propiedad. Verificación de identidad con selfie: $2.50 por verificación utilizada.','Optional Pin AI: $10 per enabled property per month. No per-reservation fee; activate after creating the property. Identity Check with selfie: $2.50 per verification used.')}</p>
         </div>
       </section>
       <section style={{padding:mobile?22:32}}>
@@ -62,7 +63,7 @@ export default function SignupPage() {
             {key:'phone',label:t('Teléfono','Phone'),type:'tel',auto:'tel'},
             {key:'password',label:t('Contraseña','Password'),type:'password',auto:'new-password'}] as const).map(field=><label key={field.key} style={{display:'grid',gap:6,fontSize:14,fontWeight:600}}>{field.label}<input required type={field.type} autoComplete={field.auto} minLength={field.key==='password'?12:undefined} maxLength={field.key==='password'?128:200} value={fields[field.key]} onChange={e=>setFields({...fields,[field.key]:e.target.value})} style={input}/></label>)}
           <p style={{fontSize:13,color:'#475569',background:'#f8fafc',padding:14,borderRadius:14,margin:0}}>{t('Contraseña: mínimo 12 caracteres, una mayúscula, una minúscula, un número y un símbolo. Sin espacios al inicio o al final ni tu correo, nombre u organización.','Password: at least 12 characters, one uppercase letter, one lowercase letter, one number and one symbol. No leading/trailing spaces or your email, name or organization.')}</p>
-          {!haas && <label style={{display:'grid',gap:6,fontSize:14,fontWeight:600}}>{t('Frecuencia de pago','Billing frequency')}<select aria-label={t('Frecuencia de pago','Billing frequency')} value={billingInterval} onChange={e=>setBillingInterval(e.target.value as 'monthly'|'yearly')} style={input}><option value="monthly">{t('Mensual — $39.99 + impuestos','Monthly — $39.99 + taxes')}</option><option value="yearly">{t('Anual — $399.90 + impuestos','Annual — $399.90 + taxes')}</option></select></label>}
+          {!haas && <label style={{display:'grid',gap:6,fontSize:14,fontWeight:600}}>{t('Frecuencia de pago','Billing frequency')}<select aria-label={t('Frecuencia de pago','Billing frequency')} value={billingInterval} onChange={e=>setBillingInterval(e.target.value as 'monthly'|'yearly')} style={input}><option value="monthly">{t('Mensual — $29.99 + impuestos','Monthly — $29.99 + taxes')}</option><option value="yearly">{t('Anual — $299.90 + impuestos','Annual — $299.90 + taxes')}</option></select></label>}
           {!haas && <label style={{display:'grid',gap:6,fontSize:14,fontWeight:600}}>{t('Cantidad de cerraduras','Number of locks')}<input type="number" min={1} step={1} required value={locks} onChange={e=>setLocks(Number(e.target.value))} style={input}/><span style={{fontWeight:400,color:'#475569'}}>{yearly?t('Total anual antes de descuentos e impuestos:','Annual total before discounts and taxes:'):t('Total mensual antes de descuentos e impuestos:','Monthly total before discounts and taxes:')} ${(amount*locks).toFixed(2)}</span></label>}
           {error && <p role="alert" style={{color:'#b91c1c',background:'#fef2f2',padding:14,borderRadius:14}}>{error}</p>}
           <button type="submit" disabled={submitting || !validSelection} style={{height:48,borderRadius:14,border:0,background:submitting?'#93c5fd':'#2563eb',color:'#fff',fontSize:14,fontWeight:800,cursor:'pointer'}}>{submitting?t('Abriendo pago seguro…','Opening secure checkout…'):t('Continuar al pago seguro','Continue to secure checkout')}</button>

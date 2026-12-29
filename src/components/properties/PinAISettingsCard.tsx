@@ -1,3 +1,4 @@
+import {PinAIMonthlySettingsCard} from "./PinAIMonthlySettingsCard";
 import { useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +16,8 @@ function buttonStyle(disabled: boolean, primary = false): CSSProperties {
 }
 
 export function PinAISettingsCard({ propertyId }: { propertyId: string }) {
-  return <PropertySettings key={propertyId} propertyId={propertyId} />;
+  const legacy=<PropertySettings key={propertyId} propertyId={propertyId} />;
+  return import.meta.env.VITE_PIN_AI_MONTHLY_MEMBERSHIP_ENABLED==="true"?<PinAIMonthlySettingsCard key={propertyId} propertyId={propertyId} legacy={legacy}/>:legacy;
 }
 function PropertySettings({ propertyId }: { propertyId: string }) {
   const query = useQuery({ queryKey: ["pin-ai-settings", propertyId],

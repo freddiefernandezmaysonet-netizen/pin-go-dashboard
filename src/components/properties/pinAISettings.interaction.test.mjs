@@ -13,14 +13,16 @@ const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query
 function module(file, replacements = {}) {
   let source = ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText.replaceAll("import.meta.env.VITE_API_BASE", '"https://api.example.test"');
+  }).outputText.replaceAll("import.meta.env.VITE_API_BASE", '"https://api.example.test"').replaceAll("import.meta.env.VITE_PIN_AI_MONTHLY_MEMBERSHIP_ENABLED", '"false"');
   for (const name of ["react", "react/jsx-runtime", "@tanstack/react-query", ...Object.keys(replacements)]) {
     source = source.replaceAll(JSON.stringify(name), JSON.stringify(replacements[name] ?? import.meta.resolve(name)));
   }
   return `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
 }
 const api = module("../../api/pinAIActivation.ts", { "../auth/sessionExpiry": module("../../auth/sessionExpiry.ts") });
-const { PinAISettingsCard } = await import(module("./PinAISettingsCard.tsx", { "../../api/pinAIActivation": api }));
+const monthly=module("./PinAIMonthlySettingsCard.tsx", { "../../api/pinAIActivation": api });
+const { PinAIMonthlySettingsCard,monthlyPinAIStatus } = await import(monthly);
+const { PinAISettingsCard } = await import(module("./PinAISettingsCard.tsx", { "../../api/pinAIActivation": api, "./PinAIMonthlySettingsCard":monthly }));
 test("new Pin AI host and administrator surfaces use English without browser language detection", () => {
   for (const file of ["./PinAISettingsCard.tsx", "./PinAIBillingCard.tsx", "../../pages/admin/AdminPinAIActivationPage.tsx"]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
@@ -218,3 +220,14 @@ for (const [code, message] of Object.entries({
   await settle(() => h.writes.length === 1);
   assert.equal(h.writes[0].acceptedTermsVersion, "pin-ai-hybrid-usd-1-reservation-v2");
  });
+
+async function mountMonthly(t,haas="NOT_INCLUDED",overrides={}){
+ const monthlyTerms={version:"pin-ai-usd-10-property-monthly-v3",amountCents:1000};const haasTerms={version:"pin-ai-haas-included-v3",amountCents:0};
+ let view={ok:true,enabled:false,propertyRevision:0,organizationRevision:1,termsVersion:null,exempt:false,haas,monthly:null,monthlyAvailable:true,monthlyTerms,haasTerms,...overrides};const writes=[];
+ t.mock.method(globalThis,"fetch",async(url,init)=>{assert.equal(init.credentials,"include");if(init.method==="POST"){writes.push({url,body:JSON.parse(init.body)});if(url.endsWith("/included")){view={...view,enabled:true,termsVersion:haasTerms.version};return new Response(JSON.stringify({ok:true,state:"INCLUDED",enabled:true}));}if(url.endsWith("/cancel")){view={...view,monthly:{...view.monthly,cancelAtPeriodEnd:true}};return new Response(JSON.stringify({ok:true,state:"PAID"}));}return new Response(JSON.stringify({ok:false,error:"FIXTURE"}),{status:409});}return new Response(JSON.stringify(view));});
+ const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});const container=document.createElement("div");document.body.append(container);const root=createRoot(container);t.after(async()=>{await act(async()=>root.unmount());client.clear();container.remove();});
+ await act(async()=>root.render(createElement(QueryClientProvider,{client},createElement(PinAIMonthlySettingsCard,{propertyId:"property-a",legacy:createElement("div",null,"legacy settings")}))));await settle(()=>container.textContent.includes("Status:"));return{container,writes,button:s=>[...container.querySelectorAll("button")].find(b=>b.textContent.includes(s)),checkbox:()=>container.querySelector('input[type="checkbox"]')};
+}
+test("new monthly dashboard displays the full fee and requires consent before Checkout",async t=>{const h=await mountMonthly(t);assert.match(h.container.textContent,/USD \$10.00 per enabled property per month/);assert.equal(h.button("Activate with Stripe").disabled,true);await act(async()=>h.checkbox().click());await act(async()=>h.button("Activate with Stripe").click());await settle(()=>h.writes.length===1);assert.deepEqual(h.writes[0].body,{expectedRevision:0,organizationRevision:1,acceptedTermsVersion:"pin-ai-usd-10-property-monthly-v3",language:"en"});assert.match(h.writes[0].url,/\/checkout$/);});
+test("HaaS shows included Pin AI; activation calls included route, never Checkout",async t=>{const h=await mountMonthly(t,"INCLUDED");assert.match(h.container.textContent,/Included in your HaaS membership/);assert.equal(h.button("Activate with Stripe"),undefined);assert.equal(h.button("Enable included Pin AI").disabled,true);await act(async()=>h.checkbox().click());await act(async()=>h.button("Enable included Pin AI").click());await settle(()=>h.container.textContent.includes("Enabled · included in HaaS"));assert.match(h.writes[0].url,/\/included$/);assert.equal(h.writes[0].body.acceptedTermsVersion,"pin-ai-haas-included-v3");});
+test("confirmed paid coverage and cancel status are distinct from processing",()=>{const view={exempt:false,haas:"NOT_INCLUDED",monthly:{state:"PAYMENT_PENDING"}};assert.equal(monthlyPinAIStatus(view),"Payment confirmation pending");assert.equal(monthlyPinAIStatus({...view,monthly:{state:"PAID",paidThrough:"2030-01-01",cancelAtPeriodEnd:true}}),"Enabled · ends at renewal");});

@@ -20,7 +20,7 @@ export default function AdminPinAIActivationPage() {
   }
   return <main className="max-w-3xl space-y-5">
     <h1 className="text-2xl font-semibold">Pin AI · Organization enablement</h1>
-    <p>Enable assistance for an organization. Its administrators choose the properties and accept the USD $1.00 fee per reservation from any source (Direct Booking, OTA or manual) when enabling them. Enabling the organization does not create an immediate charge or enable reservation changes or OTA messaging.</p>
+    {query.data?.monthlyBillingActive?<p>Enable assistance for an organization. Its administrators activate eligible properties under the USD $10.00 per property monthly terms, or use included HaaS Pin AI. Existing accepted terms remain separate. Enabling the organization does not charge a customer or enable reservation changes or OTA messaging.</p>:<p>Enable assistance for an organization. Its administrators choose the properties and accept the USD $1.00 fee per reservation from any source (Direct Booking, OTA or manual) when enabling them. Enabling the organization does not create an immediate charge or enable reservation changes or OTA messaging.</p>}
     {query.data?.allOrganizationsAvailable ? <p role="status">Pin AI is available to all current and future organizations. Hosts enable each property and accept its billing authorization. Explicit organization restrictions remain in effect.</p> : null}
     {query.data && !query.data.rolloutActive ? <p role="status">Enforcement of these controls is pending. You can save the settings; the portal retains its previous availability until rollout.</p> : null}
     <form className="flex flex-wrap gap-3" onSubmit={e => { e.preventDefault(); setSelected(null); setSearch(input.trim()); }}>

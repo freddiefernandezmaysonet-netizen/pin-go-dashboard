@@ -21,7 +21,8 @@
       "fix/stay-restrictions-iphone-date-width": false,
       "agent/host-calendar-v1": false,
       "codex/vrbo-contact-notice-dashboard-1208": false,
-      "codex/vrbo-tenant-admin1-dashboard-1210": false
+      "codex/vrbo-tenant-admin1-dashboard-1210": false,
+      "review/pin-ai-monthly-pricing-dashboard-20261228": false
     }
   },
   "headers": [

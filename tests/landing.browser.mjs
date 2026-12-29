@@ -35,7 +35,8 @@ try {
  await page.goto(url);await page.getByRole('heading',{name:/Tu huésped reserva\.\s*Pin&Go coordina el acceso y la limpieza\./}).waitFor();
  assert((await page.locator('.hero .eyebrow').textContent()).includes('Software de automatización para alojamientos turísticos'));
  assert((await page.locator('.hero-copy').innerText()).includes('Tú mantienes el control de tu propiedad.'));
- assert((await page.locator('#options .software-price').innerText()).includes('$39.99 al mes por cerradura + impuestos'));
+ assert((await page.locator('#options .software-price').innerText()).includes('$29.99 al mes por cerradura + impuestos'));
+ assert((await page.locator('#options').innerText()).includes('Con Pin AI: $39.99 al mes')); assert(!(await page.locator('#options').innerText()).includes('$49.99'));
  for(const width of [1280,390,320]){
   await page.setViewportSize({width,height:900});await page.evaluate(()=>scrollTo(0,0));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Page fits '+width);
@@ -66,7 +67,8 @@ try {
  assert((await page.locator('h1').innerText()).includes('Pin&Go coordinates access and cleaning.'));
  assert((await page.locator('.hero .eyebrow').textContent()).includes('Hospitality Automation Software'));
  assert((await page.locator('.hero-copy').innerText()).includes('You stay in control of your property.'));
- assert((await page.locator('#options .software-price').innerText()).includes('$39.99 per lock per month plus tax'));
+ assert((await page.locator('#options .software-price').innerText()).includes('$29.99 per lock per month plus tax'));
+ assert((await page.locator('#options').innerText()).includes('With Pin AI: $39.99 per month')); assert(!(await page.locator('#options').innerText()).includes('$49.99'));
  assert.equal(await page.locator('iframe[sandbox=""]').count(),2);
  for(const name of ['Book onboarding','Book a call']){
   await page.getByRole('button',{name,exact:true}).click();
@@ -81,10 +83,10 @@ assert((await page.locator('#hardware').getByRole('link',{name:'Activate and pay
   await page.getByRole('button',{name:'Continuar al pago seguro',exact:true}).click();await page.getByRole('heading',{name:'Fixture checkout',exact:true}).waitFor();
   assert.equal(checkoutBody.haasSelection.lock,model);assert.equal(checkoutBody.haasSelection.termMonths,term);assert.equal(checkoutBody.locks,1);assert.equal(checkoutBody.billingInterval,'monthly');assert.equal(checkoutBody.contractOption,`contract_${term}_lock`);
  }
- await page.goto(url+'?signupFixture&plan=platform&lang=en');await page.getByRole('heading',{name:'Create your account',exact:true}).waitFor();assert((await page.locator('main').innerText()).includes('$39.99'));
- await page.getByLabel('Billing frequency',{exact:true}).selectOption('yearly');assert((await page.locator('main').innerText()).includes('$399.90'));
+ await page.goto(url+'?signupFixture&plan=platform&lang=en');await page.getByRole('heading',{name:'Create your account',exact:true}).waitFor();assert((await page.locator('main').innerText()).includes('$29.99'));
+ await page.getByLabel('Billing frequency',{exact:true}).selectOption('yearly');assert((await page.locator('main').innerText()).includes('$299.90'));
  for(const [label,value] of [['Organization name','Rental Demo'],['Full name','Demo Host'],['Email','fixture@example.invalid'],['Phone','0000000000'],['Password','Jade!Clouds7Fence']])await page.getByLabel(label,{exact:true}).fill(value);
- await page.getByRole('button',{name:'Continue to secure checkout',exact:true}).click();await page.getByRole('heading',{name:'Fixture checkout',exact:true}).waitFor();assert.equal(checkoutBody.billingInterval,'yearly');assert.equal(checkoutBody.plan,'platform');assert.equal(checkoutBody.haasSelection,null);
+ await page.getByRole('button',{name:'Continue to secure checkout',exact:true}).click();await page.getByRole('heading',{name:'Fixture checkout',exact:true}).waitFor();assert.equal(checkoutBody.billingInterval,'yearly');assert.equal(checkoutBody.platformCatalogVersion,'basic-monthly-v2');assert.equal(checkoutBody.plan,'platform');assert.equal(checkoutBody.haasSelection,null);
  await page.goto(url+'?signupFixture&plan=haas&lock=pro&termMonths=6');assert(await page.getByRole('button',{name:'Continuar al pago seguro',exact:true}).isDisabled());
  assert.deepEqual(errors,[]);
  console.log('PASS: original hardware totals/signup, six approved priced packages, images, mobile widths, language and both booking flows.');
