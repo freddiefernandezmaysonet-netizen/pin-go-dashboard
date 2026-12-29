@@ -247,3 +247,8 @@ test("verified HaaS can activate after a provider-confirmed expired checkout",as
  assert.ok(h.button("Enable included Pin AI"));assert.equal(h.button("Activate with Stripe"),undefined);
  await act(async()=>h.checkbox().click());await act(async()=>h.button("Enable included Pin AI").click());await settle(()=>h.writes.length===1);assert.match(h.writes[0].url,/\/included$/);
 });
+
+test("pending checkout can be canceled without opening another payment",async t=>{
+ const h=await mountMonthly(t,"NOT_INCLUDED",{monthly:{state:"CHECKOUT_PENDING",canCancel:true,cancelAtPeriodEnd:false,paidThrough:null,revision:1}});
+ const cancel=h.button("Cancel payment request");assert.ok(cancel);await act(async()=>cancel.click());await settle(()=>h.writes.length===1);assert.match(h.writes[0].url,/\/cancel$/);
+});

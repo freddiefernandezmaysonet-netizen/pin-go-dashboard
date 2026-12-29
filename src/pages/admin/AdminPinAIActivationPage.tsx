@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { listPinAIOrganizations, setPinAIOrganization, type PinAIOrganization } from "../../api/pinAIActivation";
+import { listPinAIOrganizations, setPinAIOrganization, PinAIActivationError, type PinAIOrganization } from "../../api/pinAIActivation";
 
 export default function AdminPinAIActivationPage() {
   const [input, setInput] = useState(""), [search, setSearch] = useState("");
@@ -15,7 +15,7 @@ export default function AdminPinAIActivationPage() {
     try {
       await setPinAIOrganization(selected);
       setNotice("Settings saved. Each property is enabled from its own settings.");
-    } catch { setNotice("The change could not be confirmed. Refresh the list before trying again."); }
+    } catch (error) { setNotice(error instanceof PinAIActivationError&&error.code==="PIN_AI_MONTHLY_BILLING_OPEN"?"Cancel any pending Pin AI payment requests and stop monthly renewals before disabling this organization. Wait for confirmed cancellation.":"The change could not be confirmed. Refresh the list before trying again."); }
     finally { setSelected(null); await query.refetch(); busy.current = false; setSaving(false); }
   }
   return <main className="max-w-3xl space-y-5">
